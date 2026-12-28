@@ -4,7 +4,7 @@ import requests
 import streamlit as st
 
 API = os.getenv("LIFE_OS_API_URL", "https://life-os-api-production-8f5412c1.up.railway.app").rstrip("/")
-st.set_page_config(page_title="LIFE OS", page_icon="✦", layout="wide", initial_sidebar_state="expanded")
+st.set_page_config(page_title="LIFE OS", page_icon="✦", layout="wide", initial_sidebar_state="auto")
 
 st.markdown("""
 <style>
@@ -29,6 +29,53 @@ input,textarea,[data-baseweb="select"]>div { border-radius:10px !important; }
 .dimension b { font-size:17px; color:#f5f7ff; }
 .dimension small { color:#aab7d5; }
 .muted { color:#9ba8c5; font-size:13px; }
+
+/* Responsive polish: desktop depth, mobile-first readability */
+.stMainBlockContainer { max-width: 1180px; padding-top: 1.5rem; padding-bottom: 3rem; }
+[data-testid="stHeader"] { background:rgba(8,13,25,.72); }
+[data-testid="stSidebar"] { min-width:260px; }
+.stMarkdown, .stText, label, p, li { overflow-wrap:anywhere; }
+.stButton button, .stFormSubmitButton button { min-height:44px; padding:.55rem 1rem; }
+[data-testid="stMetric"] { min-width:0; overflow:hidden; }
+[data-testid="stMetricValue"] { overflow-wrap:anywhere; }
+[data-testid="stTabs"] button { min-height:42px; }
+.hero { transform:none; }
+.dimension { height:100%; }
+@media (max-width: 900px) {
+  .stMainBlockContainer { padding-left:1.15rem; padding-right:1.15rem; }
+  .hero { padding:22px 20px; border-radius:20px; }
+  .hero h1 { font-size:clamp(28px,6vw,40px); line-height:1.12; }
+  div[data-testid="stMetric"] { padding:14px 15px; border-radius:15px; transform:none; }
+  .dimension { min-height:100px; padding:15px; }
+  [data-testid="stSidebar"] { min-width:0; }
+}
+@media (max-width: 640px) {
+  .stMainBlockContainer { padding:1rem .85rem 2.5rem; }
+  .hero { padding:19px 16px; margin-bottom:14px; border-radius:17px; }
+  .hero-kicker { font-size:10px; letter-spacing:.13em; }
+  .hero h1 { font-size:29px; }
+  .hero p { font-size:13px; line-height:1.5; }
+  h1 { font-size:1.8rem !important; }
+  h2 { font-size:1.35rem !important; }
+  h3 { font-size:1.12rem !important; }
+  div[data-testid="stMetric"] { padding:12px; border-radius:13px; }
+  [data-testid="stMetricLabel"] { font-size:11px !important; }
+  [data-testid="stMetricValue"] { font-size:clamp(20px,6vw,27px) !important; }
+  [data-testid="stHorizontalBlock"] { flex-wrap:wrap; gap:.65rem; }
+  [data-testid="stHorizontalBlock"] > [data-testid="column"] { min-width:calc(50% - .4rem) !important; flex:1 1 calc(50% - .4rem) !important; }
+  [data-testid="stTabs"] [role="tablist"] { overflow-x:auto; flex-wrap:nowrap; scrollbar-width:thin; }
+  [data-testid="stTabs"] button { white-space:nowrap; padding:.45rem .7rem; font-size:13px; }
+  div[data-testid="stExpander"] { border-radius:12px; }
+  input, textarea { font-size:16px !important; }
+  .stSelectbox [data-baseweb="select"] { min-height:44px; }
+  .stDateInput input { min-height:42px; }
+  [data-testid="stSidebar"] { width:min(86vw,320px); }
+  [data-testid="stSidebar"] .stRadio label { padding:.35rem 0; }
+  .dimension:hover { transform:none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition:none !important; animation:none !important; scroll-behavior:auto !important; }
+}
 </style>
 """, unsafe_allow_html=True)
 
