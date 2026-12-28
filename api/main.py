@@ -522,3 +522,35 @@ def today(user: User = Depends(get_current_user), db: Session = Depends(get_db))
     checked = {x.habit_id for x in checkins}
     return {"date": today_date, "tasks": [{"id": t.id, "dimension": t.dimension, "title": t.title, "priority": t.priority, "due_date": t.due_date, "overdue": t.due_date < today_date and not t.done, "done": t.done} for t in tasks], "habits": [{"id": h.id, "dimension": h.dimension, "title": h.title, "checked_in": h.id in checked} for h in habits]}
 
+
+
+@app.get("/account/export")
+def export_account_data(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Export the authenticated user's LIFE OS data without exposing credentials or session tokens."""
+    goals = db.scalars(select(Goal).where(Goal.user_id == user.id).order_by(Goal.id)).all()
+    tasks = db.scalars(select(Task).where(Task.user_id == user.id).order_by(Task.id)).all()
+    habits = db.scalars(select(Habit).where(Habit.user_id == user.id).order_by(Habit.id)).all()
+    checkins = db.scalars(select(HabitCheckin).where(HabitCheckin.user_id == user.id).order_by(HabitCheckin.checkin_date)).all()
+    journal = db.scalars(select(JournalEntry).where(JournalEntry.user_id == user.id).order_by(JournalEntry.entry_date)).all()
+    transactions = db.scalars(select(Transaction).where(Transaction.user_id == user.id).order_by(Transaction.transaction_date)).all()
+    return {
+        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "profile": {"name": user.name, "email": user.email},
+        "goals": [{"id": x.id, "dimension": x.dimension, "title": x.title, "description": x.description, "target_date": x.target_date, "status": x.status} for x in goals],
+        "tasks": [{"id": x.id, "goal_id": x.goal_id, "dimension": x.dimension, "title": x.title, "due_date": x.due_date, "priority": x.priority, "done": x.done} for x in tasks],
+        "habits": [{"id": x.id, "dimension": x.dimension, "title": x.title, "frequency": x.frequency} for x in habits],
+        "habit_checkins": [{"habit_id": x.habit_id, "date": x.checkin_date, "done": x.done} for x in checkins],
+        "journal_entries": [{"id": x.id, "date": x.entry_date, "mood": x.mood, "content": x.content} for x in journal],
+        "transactions": [{"id": x.id, "kind": x.kind, "amount": x.amount, "category": x.category, "note": x.note, "date": x.transaction_date} for x in transactions],
+    }
+
+
+@app.delete("/account")
+def delete_account(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Permanently delete the authenticated user's account and all associated personal data."""
+    user_id = user.id
+    for model in (HabitCheckin, JournalEntry, Transaction, Task, Habit, Goal, SessionToken):
+        db.query(model).filter(model.user_id == user_id).delete(synchronize_session=False)
+    db.delete(user)
+    db.commit()
+    return {"deleted": True}
