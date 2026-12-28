@@ -1,4 +1,5 @@
 import os
+import json
 from datetime import date
 import requests
 import streamlit as st
@@ -255,7 +256,7 @@ if not st.session_state.token:
 with st.sidebar:
     st.markdown("## ✦ LIFE OS")
     st.caption(f"Welcome, {st.session_state.user.get('name','Builder')}")
-    page = st.radio("Workspace", ["Overview", "Mind", "Body", "Career", "Finance", "Goal Planner", "Weekly Review"])
+    page = st.radio("Workspace", ["Overview", "Mind", "Body", "Career", "Finance", "Goal Planner", "Weekly Review", "Account"])
     if st.button("Log out", use_container_width=True):
         result = api("POST", "/auth/logout")
         if result is not None:
@@ -540,3 +541,33 @@ elif page == "Weekly Review":
                 if result is not None:
                     st.session_state["flash_message"] = "Reflection deleted."
                     st.rerun()
+
+
+elif page == "Account":
+    st.header("⚙️ Account & privacy")
+    profile = api("GET", "/me")
+    if profile:
+        st.write(f'**Name:** {profile["name"]}')
+        st.write(f'**Email:** {profile["email"]}')
+    st.subheader("Export your data")
+    st.caption("Download a copy of your goals, tasks, habits, check-ins, journal entries and manual finance records.")
+    export_data = api("GET", "/account/export")
+    if export_data is not None:
+        st.download_button(
+            "Download my LIFE OS data",
+            data=json.dumps(export_data, ensure_ascii=False, indent=2),
+            file_name="life-os-data-export.json",
+            mime="application/json",
+            use_container_width=True,
+        )
+    st.divider()
+    st.subheader("Delete account")
+    st.warning("This permanently deletes your LIFE OS account and all goals, tasks, habits, journal entries and finance records. This cannot be undone.")
+    confirmation = st.text_input("Type DELETE to confirm")
+    if st.button("Permanently delete my account", type="primary", disabled=confirmation != "DELETE"):
+        result = api("DELETE", "/account")
+        if result and result.get("deleted"):
+            st.session_state.token = None
+            st.session_state.user = None
+            st.session_state["flash_message"] = "Your LIFE OS account and associated data were deleted."
+            st.rerun()
