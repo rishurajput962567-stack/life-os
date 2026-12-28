@@ -2,7 +2,7 @@
 import hashlib
 import os
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import Depends, FastAPI, HTTPException, status
@@ -123,7 +123,10 @@ def digest(token: str) -> str:
 
 def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
     session = db.scalar(select(SessionToken).where(SessionToken.token_hash == digest(token)))
-    if not session or session.expires_at < datetime.now(timezone.utc):
+    expires_at = session.expires_at if session else None
+    if expires_at and expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if not session or expires_at < datetime.now(timezone.utc):
         raise HTTPException(status_code=401, detail="Session expired or invalid", headers={"WWW-Authenticate": "Bearer"})
     user = db.get(User, session.user_id)
     if not user:
@@ -169,15 +172,31 @@ class JournalIn(BaseModel):
 
 class TransactionIn(BaseModel):
     kind: str
-    amount: float = Field(gt=0)
-    category: str
-    note: Optional[str] = None
+    amount: float = Field(gt=0, le=1000000000000)
+    category: str = Field(min_length=1, max_length=80)
+    note: Optional[str] = Field(default=None, max_length=200)
     transaction_date: str
 
 def validate_dimension(value: str):
     if value.lower() not in {"mind", "body", "career", "finance"}:
         raise HTTPException(422, "dimension must be mind, body, career or finance")
     return value.lower()
+
+def validate_iso_date(value: Optional[str], field_name: str, required: bool = False):
+    if value is None and not required:
+        return None
+    try:
+        return date.fromisoformat(value).isoformat()
+    except (TypeError, ValueError):
+        raise HTTPException(422, f"{field_name} must be a valid date in YYYY-MM-DD format")
+
+def clean_required(value: str, field_name: str, max_length: int):
+    cleaned = value.strip()
+    if not cleaned:
+        raise HTTPException(422, f"{field_name} cannot be empty")
+    if len(cleaned) > max_length:
+        raise HTTPException(422, f"{field_name} must be at most {max_length} characters")
+    return cleaned
 
 @app.get("/health")
 def health():
@@ -187,10 +206,11 @@ def health():
 
 @app.post("/auth/register", status_code=201)
 def register(data: RegisterIn, db: Session = Depends(get_db)):
-    email = data.email.lower()
+    name = clean_required(data.name, "Name", 100)
+    email = data.email.lower().strip()
     if db.scalar(select(User).where(User.email == email)):
         raise HTTPException(409, "Email already registered")
-    user = User(email=email, name=data.name.strip(), password_hash=password_hash.hash(data.password))
+    user = User(email=email, name=name, password_hash=password_hash.hash(data.password))
     db.add(user)
     db.commit()
     db.refresh(user)
@@ -220,7 +240,7 @@ def me(user: User = Depends(get_current_user)):
 
 @app.post("/goals", status_code=201)
 def create_goal(data: GoalIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    item = Goal(user_id=user.id, dimension=validate_dimension(data.dimension), title=data.title.strip(), description=data.description, target_date=data.target_date)
+    item = Goal(user_id=user.id, dimension=validate_dimension(data.dimension), title=clean_required(data.title, "Goal title", 200), description=data.description, target_date=validate_iso_date(data.target_date, "target_date"))
     db.add(item); db.commit(); db.refresh(item)
     return {"id": item.id, "dimension": item.dimension, "title": item.title, "description": item.description, "target_date": item.target_date, "status": item.status}
 
@@ -242,7 +262,8 @@ def create_task(data: TaskIn, user: User = Depends(get_current_user), db: Sessio
     dimension = validate_dimension(data.dimension)
     if data.goal_id and not db.scalar(select(Goal).where(Goal.id == data.goal_id, Goal.user_id == user.id)):
         raise HTTPException(404, "Goal not found")
-    item = Task(user_id=user.id, dimension=dimension, title=data.title.strip(), goal_id=data.goal_id, due_date=data.due_date, priority=data.priority, done=data.done)
+    if data.priority not in {"low", "medium", "high"}: raise HTTPException(422, "priority must be low, medium or high")
+    item = Task(user_id=user.id, dimension=dimension, title=clean_required(data.title, "Task title", 200), goal_id=data.goal_id, due_date=validate_iso_date(data.due_date, "due_date"), priority=data.priority, done=data.done)
     db.add(item); db.commit(); db.refresh(item)
     return {"id": item.id, "dimension": item.dimension, "title": item.title, "goal_id": item.goal_id, "due_date": item.due_date, "priority": item.priority, "done": item.done}
 
@@ -261,7 +282,8 @@ def complete_task(task_id: int, done: bool = True, user: User = Depends(get_curr
 
 @app.post("/habits", status_code=201)
 def create_habit(data: HabitIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    item = Habit(user_id=user.id, dimension=validate_dimension(data.dimension), title=data.title.strip(), frequency=data.frequency)
+    if data.frequency not in {"daily", "weekly"}: raise HTTPException(422, "frequency must be daily or weekly")
+    item = Habit(user_id=user.id, dimension=validate_dimension(data.dimension), title=clean_required(data.title, "Habit title", 160), frequency=data.frequency)
     db.add(item); db.commit(); db.refresh(item)
     return {"id": item.id, "dimension": item.dimension, "title": item.title, "frequency": item.frequency}
 
@@ -287,7 +309,7 @@ def list_journal(user: User = Depends(get_current_user), db: Session = Depends(g
 
 @app.post("/journal", status_code=201)
 def create_journal(data: JournalIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    item = JournalEntry(user_id=user.id, entry_date=data.entry_date, mood=data.mood, content=data.content)
+    item = JournalEntry(user_id=user.id, entry_date=validate_iso_date(data.entry_date, "entry_date", required=True), mood=data.mood, content=clean_required(data.content, "Journal content", 10000))
     db.add(item); db.commit(); db.refresh(item)
     return {"id": item.id, "entry_date": item.entry_date, "mood": item.mood, "content": item.content}
 
@@ -299,7 +321,8 @@ def list_transactions(user: User = Depends(get_current_user), db: Session = Depe
 @app.post("/finance/transactions", status_code=201)
 def create_transaction(data: TransactionIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     if data.kind not in {"income", "expense"}: raise HTTPException(422, "kind must be income or expense")
-    item = Transaction(user_id=user.id, kind=data.kind, amount=data.amount, category=data.category, note=data.note, transaction_date=data.transaction_date)
+    category = clean_required(data.category, "Category", 80)
+    item = Transaction(user_id=user.id, kind=data.kind, amount=data.amount, category=category, note=data.note, transaction_date=validate_iso_date(data.transaction_date, "transaction_date", required=True))
     db.add(item); db.commit(); db.refresh(item)
     return {"id": item.id, "kind": item.kind, "amount": item.amount, "category": item.category, "note": item.note, "transaction_date": item.transaction_date}
 
@@ -348,9 +371,9 @@ class JournalUpdate(BaseModel):
 
 class TransactionUpdate(BaseModel):
     kind: Optional[str] = None
-    amount: Optional[float] = Field(default=None, gt=0)
-    category: Optional[str] = None
-    note: Optional[str] = None
+    amount: Optional[float] = Field(default=None, gt=0, le=1000000000000)
+    category: Optional[str] = Field(default=None, min_length=1, max_length=80)
+    note: Optional[str] = Field(default=None, max_length=200)
     transaction_date: Optional[str] = None
 
 @app.patch("/goals/{goal_id}")
@@ -358,6 +381,8 @@ def update_goal(goal_id: int, data: GoalUpdate, user: User = Depends(get_current
     item = db.scalar(select(Goal).where(Goal.id == goal_id, Goal.user_id == user.id))
     if not item: raise HTTPException(404, "Goal not found")
     changes = data.model_dump(exclude_unset=True)
+    if changes.get("title") is not None: changes["title"] = clean_required(changes["title"], "Goal title", 200)
+    if "target_date" in changes: changes["target_date"] = validate_iso_date(changes["target_date"], "target_date")
     if "status" in changes and changes["status"] not in {"active", "completed", "paused"}:
         raise HTTPException(422, "status must be active, completed or paused")
     for key, value in changes.items(): setattr(item, key, value)
@@ -374,6 +399,8 @@ def update_task(task_id: int, data: TaskUpdate, user: User = Depends(get_current
             raise HTTPException(404, "Goal not found")
     if changes.get("priority") is not None and changes["priority"] not in {"low", "medium", "high"}:
         raise HTTPException(422, "priority must be low, medium or high")
+    if changes.get("title") is not None: changes["title"] = clean_required(changes["title"], "Task title", 200)
+    if "due_date" in changes: changes["due_date"] = validate_iso_date(changes["due_date"], "due_date")
     for key, value in changes.items(): setattr(item, key, value)
     db.commit()
     return {"id": item.id, "dimension": item.dimension, "title": item.title, "goal_id": item.goal_id, "due_date": item.due_date, "priority": item.priority, "done": item.done}
@@ -389,7 +416,10 @@ def delete_task(task_id: int, user: User = Depends(get_current_user), db: Sessio
 def update_habit(habit_id: int, data: HabitUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     item = db.scalar(select(Habit).where(Habit.id == habit_id, Habit.user_id == user.id))
     if not item: raise HTTPException(404, "Habit not found")
-    for key, value in data.model_dump(exclude_unset=True).items(): setattr(item, key, value)
+    changes = data.model_dump(exclude_unset=True)
+    if changes.get("title") is not None: changes["title"] = clean_required(changes["title"], "Habit title", 160)
+    if changes.get("frequency") is not None and changes["frequency"] not in {"daily", "weekly"}: raise HTTPException(422, "frequency must be daily or weekly")
+    for key, value in changes.items(): setattr(item, key, value)
     db.commit()
     return {"id": item.id, "dimension": item.dimension, "title": item.title, "frequency": item.frequency}
 
@@ -411,7 +441,11 @@ def list_habit_checkins(habit_id: int, user: User = Depends(get_current_user), d
 def update_journal(entry_id: int, data: JournalUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     item = db.scalar(select(JournalEntry).where(JournalEntry.id == entry_id, JournalEntry.user_id == user.id))
     if not item: raise HTTPException(404, "Journal entry not found")
-    for key, value in data.model_dump(exclude_unset=True).items(): setattr(item, key, value)
+    changes = data.model_dump(exclude_unset=True)
+    if "entry_date" in changes: changes["entry_date"] = validate_iso_date(changes["entry_date"], "entry_date", required=True)
+    if changes.get("content") is not None: changes["content"] = clean_required(changes["content"], "Journal content", 10000)
+    if changes.get("mood") is not None and changes["mood"] not in {"Low", "Okay", "Good", "Great"}: raise HTTPException(422, "mood must be Low, Okay, Good or Great")
+    for key, value in changes.items(): setattr(item, key, value)
     db.commit()
     return {"id": item.id, "entry_date": item.entry_date, "mood": item.mood, "content": item.content}
 
@@ -429,6 +463,8 @@ def update_transaction(transaction_id: int, data: TransactionUpdate, user: User 
     changes = data.model_dump(exclude_unset=True)
     if changes.get("kind") is not None and changes["kind"] not in {"income", "expense"}:
         raise HTTPException(422, "kind must be income or expense")
+    if changes.get("category") is not None: changes["category"] = clean_required(changes["category"], "Category", 80)
+    if "transaction_date" in changes: changes["transaction_date"] = validate_iso_date(changes["transaction_date"], "transaction_date", required=True)
     for key, value in changes.items(): setattr(item, key, value)
     db.commit()
     return {"id": item.id, "kind": item.kind, "amount": item.amount, "category": item.category, "note": item.note, "transaction_date": item.transaction_date}
@@ -480,9 +516,9 @@ def create_plan(data: PlannerIn, user: User = Depends(get_current_user), db: Ses
 @app.get("/today")
 def today(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     today_date = datetime.now(timezone.utc).date().isoformat()
-    tasks = db.scalars(select(Task).where(Task.user_id == user.id, Task.due_date == today_date).order_by(Task.done, Task.priority.desc())).all()
+    tasks = db.scalars(select(Task).where(Task.user_id == user.id, Task.due_date.is_not(None), Task.due_date <= today_date).order_by(Task.done, Task.due_date, Task.priority.desc())).all()
     habits = db.scalars(select(Habit).where(Habit.user_id == user.id)).all()
     checkins = db.scalars(select(HabitCheckin).where(HabitCheckin.user_id == user.id, HabitCheckin.checkin_date == today_date, HabitCheckin.done.is_(True))).all()
     checked = {x.habit_id for x in checkins}
-    return {"date": today_date, "tasks": [{"id": t.id, "dimension": t.dimension, "title": t.title, "priority": t.priority, "done": t.done} for t in tasks], "habits": [{"id": h.id, "dimension": h.dimension, "title": h.title, "checked_in": h.id in checked} for h in habits]}
+    return {"date": today_date, "tasks": [{"id": t.id, "dimension": t.dimension, "title": t.title, "priority": t.priority, "due_date": t.due_date, "overdue": t.due_date < today_date and not t.done, "done": t.done} for t in tasks], "habits": [{"id": h.id, "dimension": h.dimension, "title": h.title, "checked_in": h.id in checked} for h in habits]}
 
