@@ -1,116 +1,222 @@
+import os
+from datetime import date
+import requests
 import streamlit as st
 
-from ai_planner import suggest_steps
-from database import (
-    add_goal,
-    add_task,
-    complete_task,
-    get_goals,
-    get_reflection,
-    get_tasks,
-    init_db,
-    save_reflection,
-    weekly_stats,
-)
+API = os.getenv("LIFE_OS_API_URL", "https://life-os-api-production-8f5412c1.up.railway.app").rstrip("/")
+st.set_page_config(page_title="LIFE OS", page_icon="✦", layout="wide", initial_sidebar_state="expanded")
 
-st.set_page_config(page_title="LIFE OS", page_icon="🧭", layout="wide")
-init_db()
+st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');
+:root { --ink:#edf2ff; --muted:#9ba8c5; --panel:rgba(20,29,55,.72); --line:rgba(159,180,255,.17); }
+.stApp { background: radial-gradient(ellipse at 15% 0%,#192e55 0%,#0a1020 48%,#080d19 100%); color:var(--ink); font-family:'DM Sans',sans-serif; }
+h1,h2,h3 { font-family:'Space Grotesk',sans-serif !important; letter-spacing:-.035em; }
+[data-testid="stSidebar"] { background:linear-gradient(180deg,#101b35,#0b1224); border-right:1px solid var(--line); }
+div[data-testid="stMetric"] { background:linear-gradient(145deg,rgba(43,61,105,.65),rgba(15,24,47,.8)); border:1px solid var(--line); padding:18px 20px; border-radius:18px; box-shadow:0 16px 35px #0003; transform:perspective(900px) rotateX(1.5deg); }
+div[data-testid="stMetric"] label { color:#aebcda !important; }
+div[data-testid="stMetric"] [data-testid="stMetricValue"] { color:#f2f6ff !important; font-family:'Space Grotesk',sans-serif; }
+div.stButton>button,div.stFormSubmitButton>button { border:1px solid #708cff66; background:linear-gradient(115deg,#536dfe,#8a5cf6); color:white; border-radius:12px; font-weight:700; transition:transform .2s,box-shadow .2s; }
+div.stButton>button:hover,div.stFormSubmitButton>button:hover { transform:translateY(-2px); box-shadow:0 10px 25px #625fff55; border-color:#b3bfff; color:white; }
+div[data-testid="stExpander"] { background:var(--panel); border:1px solid var(--line); border-radius:15px; }
+input,textarea,[data-baseweb="select"]>div { border-radius:10px !important; }
+.hero { padding:26px 30px; border:1px solid var(--line); border-radius:24px; background:linear-gradient(120deg,rgba(56,83,154,.55),rgba(28,36,73,.45)); box-shadow:0 25px 60px #0004; transform:perspective(1100px) rotateX(1deg); margin-bottom:18px; }
+.hero-kicker { color:#9fb5ff; font-size:12px; font-weight:700; letter-spacing:.18em; text-transform:uppercase; }
+.hero h1 { font-size:clamp(30px,4vw,48px); margin:5px 0 2px; color:#f4f6ff; }
+.hero p { color:#b7c3df; margin:0; }
+.dimension { padding:17px 18px; border:1px solid var(--line); border-radius:17px; background:linear-gradient(145deg,rgba(44,62,105,.7),rgba(16,24,47,.85)); min-height:115px; box-shadow:0 15px 30px #0003; transition:transform .2s; }
+.dimension:hover { transform:perspective(700px) rotateY(-4deg) translateY(-3px); }
+.dimension b { font-size:17px; color:#f5f7ff; }
+.dimension small { color:#aab7d5; }
+.muted { color:#9ba8c5; font-size:13px; }
+</style>
+""", unsafe_allow_html=True)
 
-st.title("🧭 LIFE OS")
-st.caption("One AI. Your Entire Life. — Turn goals into daily action.")
+def api(method, path, payload=None, params=None):
+    headers = {}
+    token = st.session_state.get("token")
+    if token: headers["Authorization"] = f"Bearer {token}"
+    try:
+        response = requests.request(method, API + path, json=payload, params=params, headers=headers, timeout=20)
+        if response.status_code >= 400:
+            try: detail = response.json().get("detail", response.text)
+            except Exception: detail = response.text
+            st.error(f"Request failed ({response.status_code}): {detail}")
+            return None
+        if response.status_code == 204: return {}
+        return response.json() if response.content else {}
+    except requests.RequestException as exc:
+        st.error(f"Backend connection issue: {exc}")
+        return None
 
-page = st.sidebar.radio(
-    "Workspace", ["Overview", "Goals", "Daily Planner", "Weekly Review"]
-)
+def hero():
+    st.markdown('<div class="hero"><div class="hero-kicker">PERSONAL AI OPERATING SYSTEM</div><h1>One AI. Your Entire Life.</h1><p>Four dimensions. One direction. Make every day count.</p></div>', unsafe_allow_html=True)
+
+if "token" not in st.session_state: st.session_state.token = None
+if "user" not in st.session_state: st.session_state.user = None
+
+if not st.session_state.token:
+    hero()
+    left, right = st.columns([1.1, 1])
+    with left:
+        st.subheader("Your life, in sync.")
+        st.write("Mind · Body · Career · Finance")
+        st.markdown("Create a private account to keep your goals, habits, journal and finance records together.")
+        st.caption("Your password is stored as an Argon2 hash. Never reuse an important password.")
+    with right:
+        mode = st.radio("Welcome", ["Login", "Create account"], horizontal=True)
+        with st.form("auth_form"):
+            name = st.text_input("Name") if mode == "Create account" else None
+            email = st.text_input("Email")
+            password = st.text_input("Password", type="password")
+            submit = st.form_submit_button("Continue", use_container_width=True)
+        if submit:
+            if mode == "Create account":
+                if not name or not email or len(password) < 10:
+                    st.warning("Enter your name, email and a password with at least 10 characters.")
+                else:
+                    result = api("POST", "/auth/register", {"name":name.strip(),"email":email.strip(),"password":password})
+                    if result is not None:
+                        st.success("Account created. Login to continue.")
+            else:
+                result = api("POST", "/auth/login", {"email":email.strip(),"password":password})
+                if result:
+                    st.session_state.token = result["access_token"]
+                    st.session_state.user = result["user"]
+                    st.rerun()
+    st.stop()
+
+with st.sidebar:
+    st.markdown("## ✦ LIFE OS")
+    st.caption(f"Welcome, {st.session_state.user.get('name','Builder')}")
+    page = st.radio("Workspace", ["Overview", "Mind", "Body", "Career", "Finance", "AI Planner", "Weekly Review"])
+    if st.button("Log out", use_container_width=True):
+        api("POST", "/auth/logout")
+        st.session_state.token = None
+        st.session_state.user = None
+        st.rerun()
+
+hero()
+dims = {"Mind":"mind","Body":"body","Career":"career","Finance":"finance"}
+icons = {"Mind":"🧠","Body":"⚡","Career":"🚀","Finance":"💎"}
 
 if page == "Overview":
-    goals = get_goals()
-    tasks = get_tasks()
-    completed = sum(1 for task in tasks if task[3])
-    first, second, third = st.columns(3)
-    first.metric("Active goals", len(goals))
-    second.metric("Tasks", len(tasks))
-    third.metric("Completed tasks", completed)
+    data = api("GET", "/dashboard")
+    if data:
+        a,b,c,d = st.columns(4)
+        a.metric("Active goals", data["active_goals"])
+        b.metric("Total tasks", data["total_tasks"])
+        c.metric("Completed", data["completed_tasks"])
+        d.metric("Completion", f'{data["completion_rate"]}%')
+        st.subheader("Your four dimensions")
+        cols = st.columns(4)
+        for col, label in zip(cols, dims):
+            stats = data["dimensions"][dims[label]]
+            with col:
+                st.markdown(f'<div class="dimension"><b>{icons[label]} {label}</b><br><small>{stats["goals"]} goals · {stats["tasks"]} tasks</small></div>', unsafe_allow_html=True)
+        st.subheader("Your timeline")
+        st.caption(f"Today · {date.today().strftime('%A, %d %B %Y')} · Plan → Act → Review")
+        st.progress(data["completion_rate"]/100)
+        st.caption("Your completion rate across all tasks.")
+        st.info("Start with one meaningful action in each dimension. Small consistent wins compound.")
 
-    st.subheader("Your focus")
-    if goals:
-        for goal in goals[:5]:
-            st.write(f"🎯 {goal[1]} — {goal[2]}")
-    else:
-        st.info("Start by adding your first goal in Goals.")
+elif page in dims:
+    dimension = dims[page]
+    st.header(f'{icons[page]} {page}')
+    st.caption({"Mind":"Clarity, learning, reflection and mental growth.","Body":"Movement, fitness, recovery and daily wellbeing.","Career":"Skills, study, projects and professional growth.","Finance":"Income, expenses, savings and money goals."}[page])
+    goals = api("GET", "/goals", params={"dimension":dimension}) or []
+    tasks = api("GET", "/tasks", params={"dimension":dimension}) or []
+    habits = [h for h in (api("GET","/habits") or []) if h["dimension"] == dimension]
+    c1,c2,c3 = st.columns(3)
+    c1.metric("Goals",len(goals)); c2.metric("Tasks",len(tasks)); c3.metric("Habits",len(habits))
+    tab1,tab2,tab3 = st.tabs(["Goals","Tasks","Habits"])
+    with tab1:
+        with st.form(f"{dimension}_goal"):
+            title=st.text_input("Goal")
+            desc=st.text_area("Why does this matter?")
+            target=st.date_input("Target date",value=date.today())
+            if st.form_submit_button("Add goal") and title.strip():
+                if api("POST","/goals",{"dimension":dimension,"title":title.strip(),"description":desc,"target_date":str(target)}) is not None: st.rerun()
+        for g in goals:
+            with st.expander(f'{g["title"]} · {g["status"]}'):
+                st.write(g.get("description") or "No description")
+                st.caption(f'Target: {g.get("target_date") or "Not set"}')
+                if st.button("Mark completed",key=f'goal_done_{g["id"]}'):
+                    api("PATCH",f'/goals/{g["id"]}',{"status":"completed"}); st.rerun()
+                if st.button("Delete goal",key=f'goal_del_{g["id"]}'):
+                    api("DELETE",f'/goals/{g["id"]}'); st.rerun()
+    with tab2:
+        goal_opts={f'{g["title"]} · #{g["id"]}':g["id"] for g in goals}
+        with st.form(f"{dimension}_task"):
+            title=st.text_input("Task")
+            priority=st.selectbox("Priority",["low","medium","high"],index=1)
+            due=st.date_input("Due date",value=date.today())
+            goal_label=st.selectbox("Linked goal",["None"]+list(goal_opts))
+            if st.form_submit_button("Add task") and title.strip():
+                api("POST","/tasks",{"dimension":dimension,"title":title.strip(),"priority":priority,"due_date":str(due),"goal_id":goal_opts.get(goal_label)})
+                st.rerun()
+        for t in tasks:
+            x,y=st.columns([5,1])
+            x.write(("✅ " if t["done"] else "⬜ ")+t["title"]+f' · {t["priority"]}')
+            if y.button("Undo" if t["done"] else "Done",key=f'task_{t["id"]}'):
+                api("PATCH",f'/tasks/{t["id"]}/complete',params={"done":str(not t["done"]).lower()}); st.rerun()
+    with tab3:
+        with st.form(f"{dimension}_habit"):
+            title=st.text_input("Habit name")
+            frequency=st.selectbox("Frequency",["daily","weekly"])
+            if st.form_submit_button("Add habit") and title.strip():
+                api("POST","/habits",{"dimension":dimension,"title":title.strip(),"frequency":frequency}); st.rerun()
+        for h in habits:
+            x,y=st.columns([5,1]); x.write(f'🔁 {h["title"]} · {h["frequency"]}')
+            if y.button("Check in",key=f'habit_{h["id"]}'):
+                api("POST",f'/habits/{h["id"]}/checkins',{"checkin_date":str(date.today()),"done":True}); st.success("Habit checked in.")
 
-    st.subheader("Your tasks")
-    if tasks:
-        for task in tasks:
-            st.write(("✅ " if task[3] else "⬜ ") + task[1])
-    else:
-        st.write("No tasks yet. Create a goal to get started.")
+elif page == "Finance":
+    st.header("💎 Finance")
+    st.caption("Track personal income and expenses. This is a manual tracker, not a bank connection.")
+    records=api("GET","/finance/transactions") or []
+    income=sum(x["amount"] for x in records if x["kind"]=="income")
+    expenses=sum(x["amount"] for x in records if x["kind"]=="expense")
+    a,b,c=st.columns(3); a.metric("Income",f"₹{income:,.2f}"); b.metric("Expenses",f"₹{expenses:,.2f}"); c.metric("Balance",f"₹{income-expenses:,.2f}")
+    with st.form("finance_form"):
+        kind=st.selectbox("Type",["expense","income"])
+        amount=st.number_input("Amount (₹)",min_value=1.0,step=100.0)
+        category=st.text_input("Category",placeholder="Food, salary, travel...")
+        note=st.text_input("Note")
+        txdate=st.date_input("Date",value=date.today())
+        if st.form_submit_button("Save transaction") and category.strip():
+            api("POST","/finance/transactions",{"kind":kind,"amount":amount,"category":category.strip(),"note":note,"transaction_date":str(txdate)}); st.rerun()
+    for r in records:
+        st.write(f'{"➕" if r["kind"]=="income" else "➖"} ₹{r["amount"]:,.2f} · {r["category"]} · {r["transaction_date"]}')
 
-elif page == "Goals":
-    st.header("Goals")
-    with st.form("goal_form"):
-        title = st.text_input("What do you want to achieve?")
-        category = st.selectbox(
-            "Area", ["Study", "Career", "Startup", "Health", "Personal", "Other"]
-        )
-        deadline = st.date_input("Target date")
-        submitted = st.form_submit_button("Create goal")
-        if submitted:
-            if title.strip():
-                goal_id = add_goal(title.strip(), category, str(deadline))
-                for step in suggest_steps(title.strip()):
-                    add_task(goal_id, step)
-                st.success("Goal created and starter tasks added.")
-            else:
-                st.warning("Please enter a goal.")
+elif page == "AI Planner":
+    st.header("✦ AI Life Planner")
+    st.caption("Goal-to-action planning foundation. Suggestions are template-based for now, not generated by a live AI model.")
+    with st.form("planner"):
+        dimension=st.selectbox("Life dimension",list(dims),format_func=lambda x:f'{icons[x]} {x}')
+        goal=st.text_input("What do you want to achieve?")
+        horizon=st.selectbox("Time horizon",["7 days","30 days","90 days"])
+        if st.form_submit_button("Create a starter plan") and goal.strip():
+            result=api("POST","/goals",{"dimension":dims[dimension],"title":goal.strip(),"description":f"Starter plan: {horizon}"})
+            if result:
+                steps=[f"Define a measurable outcome for: {goal.strip()}","Choose 3 milestones and a realistic deadline","Complete one 20-minute action today"]
+                for step in steps: api("POST","/tasks",{"dimension":dims[dimension],"title":step,"goal_id":result["id"],"priority":"medium"})
+                st.success("Goal and 3 starter tasks created."); st.rerun()
 
-    st.subheader("All goals")
-    for goal in get_goals():
-        with st.expander(f"{goal[1]} · {goal[2]}"):
-            st.write(f"Target date: {goal[3]}")
-            st.caption(f"Created: {goal[4]}")
-
-elif page == "Daily Planner":
-    st.header("Daily Planner")
-    goals = get_goals()
-    goal_options = {f"{goal[1]} (#{goal[0]})": goal[0] for goal in goals}
-    with st.form("task_form"):
-        task_title = st.text_input("Add a task")
-        selected = st.selectbox("Related goal", ["No goal"] + list(goal_options))
-        submitted = st.form_submit_button("Add task")
-        if submitted:
-            if task_title.strip():
-                add_task(goal_options.get(selected), task_title.strip())
-                st.success("Task added.")
-            else:
-                st.warning("Please enter a task.")
-
-    st.subheader("Tasks")
-    for task in get_tasks():
-        task_id, title, goal_id, done, created = task
-        left, right = st.columns([5, 1])
-        left.write(("✅ " if done else "⬜ ") + title)
-        if right.button("Undo" if done else "Done", key=f"task_{task_id}"):
-            complete_task(task_id, not bool(done))
-            st.rerun()
-
-else:
-    st.header("Weekly Review")
-    created, completed = weekly_stats()
-    first, second = st.columns(2)
-    first.metric("Tasks created this week", created)
-    second.metric("Tasks completed this week", completed)
-
-    st.subheader("Reflection")
-    existing = get_reflection()
-    with st.form("reflection_form"):
-        wins = st.text_area("What went well?", value=existing[0] if existing else "")
-        improve = st.text_area(
-            "What can improve?", value=existing[1] if existing else ""
-        )
-        next_week = st.text_area(
-            "Top priority for next week?", value=existing[2] if existing else ""
-        )
-        if st.form_submit_button("Save review"):
-            save_reflection(wins, improve, next_week)
-            st.success("Review saved.")
+elif page == "Weekly Review":
+    st.header("🗓️ Weekly Review")
+    data=api("GET","/weekly-review")
+    if data:
+        a,b,c=st.columns(3); a.metric("Tasks created",data["tasks_created"]); b.metric("Completed",data["tasks_completed"]); c.metric("Completion",f'{data["completion_rate"]}%')
+        st.metric("Habit check-ins",data["habit_checkins"])
+        st.progress(data["completion_rate"]/100)
+    entries=api("GET","/journal") or []
+    st.subheader("Mind journal")
+    with st.form("journal_form"):
+        mood=st.select_slider("Mood",options=["Low","Okay","Good","Great"])
+        content=st.text_area("What did you learn this week? What will you improve?")
+        if st.form_submit_button("Save reflection") and content.strip():
+            api("POST","/journal",{"entry_date":str(date.today()),"mood":mood,"content":content.strip()}); st.success("Reflection saved.")
+    for entry in entries[:5]:
+        with st.expander(f'{entry["entry_date"]} · {entry.get("mood") or "Reflection"}'):
+            st.write(entry["content"])
