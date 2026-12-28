@@ -120,7 +120,7 @@ if page == "Overview":
         st.caption("Your completion rate across all tasks.")
         st.info("Start with one meaningful action in each dimension. Small consistent wins compound.")
 
-elif page in dims:
+elif page in dims and page != "Finance":
     dimension = dims[page]
     st.header(f'{icons[page]} {page}')
     st.caption({"Mind":"Clarity, learning, reflection and mental growth.","Body":"Movement, fitness, recovery and daily wellbeing.","Career":"Skills, study, projects and professional growth.","Finance":"Income, expenses, savings and money goals."}[page])
@@ -188,6 +188,25 @@ elif page == "Finance":
             api("POST","/finance/transactions",{"kind":kind,"amount":amount,"category":category.strip(),"note":note,"transaction_date":str(txdate)}); st.rerun()
     for r in records:
         st.write(f'{"➕" if r["kind"]=="income" else "➖"} ₹{r["amount"]:,.2f} · {r["category"]} · {r["transaction_date"]}')
+    st.divider()
+    st.subheader("Financial goals and actions")
+    finance_goals=api("GET","/goals",params={"dimension":"finance"}) or []
+    finance_tasks=api("GET","/tasks",params={"dimension":"finance"}) or []
+    with st.form("finance_goal_form"):
+        goal_title=st.text_input("Savings or money goal")
+        goal_date=st.date_input("Goal target date",value=date.today())
+        if st.form_submit_button("Add financial goal") and goal_title.strip():
+            api("POST","/goals",{"dimension":"finance","title":goal_title.strip(),"target_date":str(goal_date)})
+            st.rerun()
+    for g in finance_goals:
+        st.write(f'🎯 {g["title"]} · {g["status"]}')
+    with st.form("finance_task_form"):
+        task_title=st.text_input("Financial action")
+        if st.form_submit_button("Add financial action") and task_title.strip():
+            api("POST","/tasks",{"dimension":"finance","title":task_title.strip(),"priority":"medium"})
+            st.rerun()
+    for t in finance_tasks:
+        st.write(("✅ " if t["done"] else "⬜ ")+t["title"])
 
 elif page == "AI Planner":
     st.header("✦ AI Life Planner")
