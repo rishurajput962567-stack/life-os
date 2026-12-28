@@ -235,7 +235,14 @@ if not st.session_state.token:
                 else:
                     result = api("POST", "/auth/register", {"name":name.strip(),"email":email.strip(),"password":password})
                     if result is not None:
-                        st.success("Account created. Login to continue.")
+                        login_result = api("POST", "/auth/login", {"email":email.strip(),"password":password})
+                        if login_result:
+                            st.session_state.token = login_result["access_token"]
+                            st.session_state.user = login_result["user"]
+                            st.session_state["flash_message"] = "Welcome to LIFE OS. Your private workspace is ready."
+                            st.rerun()
+                        else:
+                            st.success("Account created. Please switch to Login to continue.")
             else:
                 result = api("POST", "/auth/login", {"email":email.strip(),"password":password})
                 if result:
@@ -284,7 +291,8 @@ if page == "Overview":
             st.subheader("Today's actions")
             if today_data["tasks"]:
                 for task in today_data["tasks"]:
-                    st.write(("✅ " if task["done"] else "⬜ ") + f'{task["title"]} · {task["dimension"].title()}')
+                    status_label = " · OVERDUE" if task.get("overdue") else ""
+                    st.write(("✅ " if task["done"] else "⬜ ") + f'{task["title"]} · {task["dimension"].title()}{status_label}')
             else:
                 st.caption("No tasks due today yet. Create a goal or generate a starter plan.")
             if today_data["habits"]:
