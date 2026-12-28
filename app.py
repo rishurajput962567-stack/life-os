@@ -213,6 +213,9 @@ def hero():
 if "token" not in st.session_state: st.session_state.token = None
 if "user" not in st.session_state: st.session_state.user = None
 
+if "flash_message" in st.session_state:
+    st.success(st.session_state.pop("flash_message"))
+
 if not st.session_state.token:
     hero()
     st.subheader("Your life, in sync.")
@@ -247,10 +250,11 @@ with st.sidebar:
     st.caption(f"Welcome, {st.session_state.user.get('name','Builder')}")
     page = st.radio("Workspace", ["Overview", "Mind", "Body", "Career", "Finance", "AI Planner", "Weekly Review"])
     if st.button("Log out", use_container_width=True):
-        api("POST", "/auth/logout")
-        st.session_state.token = None
-        st.session_state.user = None
-        st.rerun()
+        result = api("POST", "/auth/logout")
+        if result is not None:
+            st.session_state.token = None
+            st.session_state.user = None
+            st.rerun()
 
 hero()
 dims = {"Mind":"mind","Body":"body","Career":"career","Finance":"finance"}
@@ -345,7 +349,9 @@ elif page in dims and page != "Finance":
             x,y,z=st.columns([4,1,1]); x.write(f'🔁 {h["title"]} · {h["frequency"]}')
             if y.button("Check in",key=f'habit_{h["id"]}'):
                 result=api("POST",f'/habits/{h["id"]}/checkins',{"checkin_date":str(date.today()),"done":True})
-                if result is not None: st.success("Habit checked in.")
+                if result is not None:
+                    st.session_state["flash_message"] = "Habit checked in successfully."
+                    st.rerun()
             if z.button("Delete",key=f'habit_del_{h["id"]}'):
                 result=api("DELETE",f'/habits/{h["id"]}')
                 if result is not None: st.rerun()
