@@ -310,9 +310,11 @@ elif page in dims and page != "Finance":
                 st.write(g.get("description") or "No description")
                 st.caption(f'Target: {g.get("target_date") or "Not set"}')
                 if st.button("Mark completed",key=f'goal_done_{g["id"]}'):
-                    api("PATCH",f'/goals/{g["id"]}',{"status":"completed"}); st.rerun()
+                    result=api("PATCH",f'/goals/{g["id"]}',{"status":"completed"})
+                    if result is not None: st.rerun()
                 if st.button("Delete goal",key=f'goal_del_{g["id"]}'):
-                    api("DELETE",f'/goals/{g["id"]}'); st.rerun()
+                    result=api("DELETE",f'/goals/{g["id"]}')
+                    if result is not None: st.rerun()
     with tab2:
         goal_opts={f'{g["title"]} · #{g["id"]}':g["id"] for g in goals}
         with st.form(f"{dimension}_task"):
@@ -321,8 +323,8 @@ elif page in dims and page != "Finance":
             due=st.date_input("Due date",value=date.today())
             goal_label=st.selectbox("Linked goal",["None"]+list(goal_opts))
             if st.form_submit_button("Add task") and title.strip():
-                api("POST","/tasks",{"dimension":dimension,"title":title.strip(),"priority":priority,"due_date":str(due),"goal_id":goal_opts.get(goal_label)})
-                st.rerun()
+                result=api("POST","/tasks",{"dimension":dimension,"title":title.strip(),"priority":priority,"due_date":str(due),"goal_id":goal_opts.get(goal_label)})
+                if result is not None: st.rerun()
         for t in tasks:
             x,y,z=st.columns([5,1,1])
             x.write(("✅ " if t["done"] else "⬜ ")+t["title"]+f' · {t["priority"]}')
@@ -337,7 +339,8 @@ elif page in dims and page != "Finance":
             title=st.text_input("Habit name")
             frequency=st.selectbox("Frequency",["daily","weekly"])
             if st.form_submit_button("Add habit") and title.strip():
-                api("POST","/habits",{"dimension":dimension,"title":title.strip(),"frequency":frequency}); st.rerun()
+                result=api("POST","/habits",{"dimension":dimension,"title":title.strip(),"frequency":frequency})
+                if result is not None: st.rerun()
         for h in habits:
             x,y,z=st.columns([4,1,1]); x.write(f'🔁 {h["title"]} · {h["frequency"]}')
             if y.button("Check in",key=f'habit_{h["id"]}'):
@@ -361,7 +364,8 @@ elif page == "Finance":
         note=st.text_input("Note")
         txdate=st.date_input("Date",value=date.today())
         if st.form_submit_button("Save transaction") and category.strip():
-            api("POST","/finance/transactions",{"kind":kind,"amount":amount,"category":category.strip(),"note":note,"transaction_date":str(txdate)}); st.rerun()
+            result=api("POST","/finance/transactions",{"kind":kind,"amount":amount,"category":category.strip(),"note":note,"transaction_date":str(txdate)})
+            if result is not None: st.rerun()
     for r in records:
         x,y=st.columns([6,1])
         x.write(f'{"➕" if r["kind"]=="income" else "➖"} ₹{r["amount"]:,.2f} · {r["category"]} · {r["transaction_date"]}')
@@ -376,8 +380,8 @@ elif page == "Finance":
         goal_title=st.text_input("Savings or money goal")
         goal_date=st.date_input("Goal target date",value=date.today())
         if st.form_submit_button("Add financial goal") and goal_title.strip():
-            api("POST","/goals",{"dimension":"finance","title":goal_title.strip(),"target_date":str(goal_date)})
-            st.rerun()
+            result=api("POST","/goals",{"dimension":"finance","title":goal_title.strip(),"target_date":str(goal_date)})
+            if result is not None: st.rerun()
     for g in finance_goals:
         x,y,z=st.columns([5,1,1])
         x.write(f'🎯 {g["title"]} · {g["status"]}')
@@ -390,8 +394,8 @@ elif page == "Finance":
     with st.form("finance_task_form"):
         task_title=st.text_input("Financial action")
         if st.form_submit_button("Add financial action") and task_title.strip():
-            api("POST","/tasks",{"dimension":"finance","title":task_title.strip(),"priority":"medium"})
-            st.rerun()
+            result=api("POST","/tasks",{"dimension":"finance","title":task_title.strip(),"priority":"medium"})
+            if result is not None: st.rerun()
     for t in finance_tasks:
         x,y,z=st.columns([5,1,1])
         x.write(("✅ " if t["done"] else "⬜ ")+t["title"])
@@ -431,7 +435,10 @@ elif page == "Weekly Review":
         mood=st.select_slider("Mood",options=["Low","Okay","Good","Great"])
         content=st.text_area("What did you learn this week? What will you improve?")
         if st.form_submit_button("Save reflection") and content.strip():
-            api("POST","/journal",{"entry_date":str(date.today()),"mood":mood,"content":content.strip()}); st.success("Reflection saved.")
+            result=api("POST","/journal",{"entry_date":str(date.today()),"mood":mood,"content":content.strip()})
+            if result is not None:
+                st.success("Reflection saved.")
+                st.rerun()
     for entry in entries[:5]:
         with st.expander(f'{entry["entry_date"]} · {entry.get("mood") or "Reflection"}'):
             st.write(entry["content"])
