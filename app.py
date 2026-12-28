@@ -30,6 +30,74 @@ input,textarea,[data-baseweb="select"]>div { border-radius:10px !important; }
 .dimension small { color:#aab7d5; }
 .muted { color:#9ba8c5; font-size:13px; }
 
+
+/* High-contrast typography: make every label and paragraph readable */
+.stApp, .stApp [data-testid="stAppViewContainer"] {
+  color:#f3f6ff !important;
+}
+.stApp p, .stApp li, .stApp span, .stApp label,
+.stApp .stMarkdown, .stApp .stMarkdown p,
+.stApp [data-testid="stCaptionContainer"],
+.stApp [data-testid="stWidgetLabel"],
+.stApp [data-testid="stMarkdownContainer"] {
+  color:#e5ebfb;
+}
+.stApp [data-testid="stCaptionContainer"] *,
+.stApp small, .stApp .muted {
+  color:#bdc9e2 !important;
+}
+.stApp h1, .stApp h2, .stApp h3, .stApp h4,
+.stApp [data-testid="stHeadingWithActionElements"] {
+  color:#f7f8ff !important;
+}
+.stApp input, .stApp textarea,
+.stApp [data-baseweb="select"] input,
+.stApp [data-baseweb="select"] div,
+.stApp [data-testid="stDateInput"] input,
+.stApp [data-testid="stNumberInput"] input {
+  color:#f7f9ff !important;
+  -webkit-text-fill-color:#f7f9ff !important;
+}
+.stApp input::placeholder, .stApp textarea::placeholder {
+  color:#aebbd5 !important;
+  opacity:1 !important;
+}
+.stApp [data-baseweb="select"] > div,
+.stApp [data-testid="stDateInput"] > div,
+.stApp [data-testid="stNumberInput"] > div {
+  background-color:#172440 !important;
+  border-color:#52658e !important;
+}
+.stApp [role="listbox"], .stApp [role="option"] {
+  color:#f4f6ff !important;
+  background:#172440 !important;
+}
+.stApp [data-testid="stExpander"] summary,
+.stApp [data-testid="stExpander"] summary p,
+.stApp [data-testid="stExpander"] summary span {
+  color:#f1f4ff !important;
+}
+.stApp [data-testid="stTabs"] button,
+.stApp [data-testid="stRadio"] label,
+.stApp [data-testid="stCheckbox"] label {
+  color:#e9efff !important;
+}
+.stApp [data-testid="stMetricLabel"] *,
+.stApp [data-testid="stMetricDelta"] * {
+  color:#d3ddf4 !important;
+}
+.stApp [data-testid="stMetricValue"] * {
+  color:#ffffff !important;
+}
+.stApp [data-testid="stAlert"] p,
+.stApp [data-testid="stAlert"] span {
+  color:#f4f6ff !important;
+}
+[data-testid="stSidebar"] p, [data-testid="stSidebar"] span,
+[data-testid="stSidebar"] label, [data-testid="stSidebar"] small {
+  color:#e4eaff !important;
+}
+
 /* Responsive polish: desktop depth, mobile-first readability */
 .stMainBlockContainer { max-width: 1180px; padding-top: 1.5rem; padding-bottom: 3rem; }
 [data-testid="stHeader"] { background:rgba(8,13,25,.72); }
