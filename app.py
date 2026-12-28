@@ -248,7 +248,7 @@ if not st.session_state.token:
 with st.sidebar:
     st.markdown("## ✦ LIFE OS")
     st.caption(f"Welcome, {st.session_state.user.get('name','Builder')}")
-    page = st.radio("Workspace", ["Overview", "Mind", "Body", "Career", "Finance", "AI Planner", "Weekly Review"])
+    page = st.radio("Workspace", ["Overview", "Mind", "Body", "Career", "Finance", "Goal Planner", "Weekly Review"])
     if st.button("Log out", use_container_width=True):
         result = api("POST", "/auth/logout")
         if result is not None:
@@ -346,15 +346,20 @@ elif page in dims and page != "Finance":
                 result=api("POST","/habits",{"dimension":dimension,"title":title.strip(),"frequency":frequency})
                 if result is not None: st.rerun()
         for h in habits:
-            x,y,z=st.columns([4,1,1]); x.write(f'🔁 {h["title"]} · {h["frequency"]}')
-            if y.button("Check in",key=f'habit_{h["id"]}'):
-                result=api("POST",f'/habits/{h["id"]}/checkins',{"checkin_date":str(date.today()),"done":True})
+            checkins = api("GET", f'/habits/{h["id"]}/checkins') or []
+            checked_today = any(item["date"] == str(date.today()) and item["done"] for item in checkins)
+            x,y,z=st.columns([4,1,1])
+            x.write(("✅ " if checked_today else "◯ ") + f'{h["title"]} · {h["frequency"]}')
+            if y.button("Undo" if checked_today else "Check in",key=f'habit_{h["id"]}'):
+                result=api("POST",f'/habits/{h["id"]}/checkins',{"checkin_date":str(date.today()),"done":not checked_today})
                 if result is not None:
-                    st.session_state["flash_message"] = "Habit checked in successfully."
+                    st.session_state["flash_message"] = "Habit check-in updated."
                     st.rerun()
             if z.button("Delete",key=f'habit_del_{h["id"]}'):
                 result=api("DELETE",f'/habits/{h["id"]}')
-                if result is not None: st.rerun()
+                if result is not None:
+                    st.session_state["flash_message"] = "Habit deleted."
+                    st.rerun()
 
 elif page == "Finance":
     st.header("💎 Finance")
@@ -373,11 +378,30 @@ elif page == "Finance":
             result=api("POST","/finance/transactions",{"kind":kind,"amount":amount,"category":category.strip(),"note":note,"transaction_date":str(txdate)})
             if result is not None: st.rerun()
     for r in records:
-        x,y=st.columns([6,1])
-        x.write(f'{"➕" if r["kind"]=="income" else "➖"} ₹{r["amount"]:,.2f} · {r["category"]} · {r["transaction_date"]}')
-        if y.button("Delete",key=f'tx_del_{r["id"]}'):
-            result=api("DELETE",f'/finance/transactions/{r["id"]}')
-            if result is not None: st.rerun()
+        with st.expander(f'{"➕" if r["kind"]=="income" else "➖"} ₹{r["amount"]:,.2f} · {r["category"]} · {r["transaction_date"]}'):
+            try:
+                existing_date = date.fromisoformat(r["transaction_date"])
+            except (TypeError, ValueError):
+                existing_date = date.today()
+            with st.form(f'tx_edit_{r["id"]}'):
+                edit_kind = st.selectbox("Type", ["expense", "income"], index=0 if r["kind"] == "expense" else 1, key=f'tx_kind_{r["id"]}')
+                edit_amount = st.number_input("Amount (₹)", min_value=0.01, value=float(r["amount"]), step=100.0, key=f'tx_amount_{r["id"]}')
+                edit_category = st.text_input("Category", value=r["category"], key=f'tx_category_{r["id"]}')
+                edit_note = st.text_input("Note", value=r.get("note") or "", key=f'tx_note_{r["id"]}')
+                edit_date = st.date_input("Date", value=existing_date, key=f'tx_date_{r["id"]}')
+                if st.form_submit_button("Save changes"):
+                    if edit_category.strip():
+                        result = api("PATCH", f'/finance/transactions/{r["id"]}', {"kind":edit_kind,"amount":edit_amount,"category":edit_category.strip(),"note":edit_note,"transaction_date":str(edit_date)})
+                        if result is not None:
+                            st.session_state["flash_message"] = "Transaction updated."
+                            st.rerun()
+                    else:
+                        st.warning("Enter a category before saving.")
+            if st.button("Delete transaction", key=f'tx_del_{r["id"]}'):
+                result=api("DELETE",f'/finance/transactions/{r["id"]}')
+                if result is not None:
+                    st.session_state["flash_message"] = "Transaction deleted."
+                    st.rerun()
     st.divider()
     st.subheader("Financial goals and actions")
     finance_goals=api("GET","/goals",params={"dimension":"finance"}) or []
@@ -412,8 +436,8 @@ elif page == "Finance":
             result=api("DELETE",f'/tasks/{t["id"]}')
             if result is not None: st.rerun()
 
-elif page == "AI Planner":
-    st.header("✦ AI Life Planner")
+elif page == "Goal Planner":
+    st.header("✦ Goal-to-Action Planner")
     st.caption("Create a practical starter plan across your four life dimensions. Current suggestions use curated templates, not a live AI model.")
     with st.form("planner"):
         dimension=st.selectbox("Life dimension",list(dims),format_func=lambda x:f'{icons[x]} {x}')
@@ -447,4 +471,19 @@ elif page == "Weekly Review":
                 st.rerun()
     for entry in entries[:5]:
         with st.expander(f'{entry["entry_date"]} · {entry.get("mood") or "Reflection"}'):
-            st.write(entry["content"])
+            with st.form(f'journal_edit_{entry["id"]}'):
+                edit_mood = st.select_slider("Mood", options=["Low","Okay","Good","Great"], value=entry.get("mood") if entry.get("mood") in ["Low","Okay","Good","Great"] else "Okay", key=f'journal_mood_{entry["id"]}')
+                edit_content = st.text_area("Reflection", value=entry["content"], key=f'journal_content_{entry["id"]}')
+                if st.form_submit_button("Save reflection changes"):
+                    if edit_content.strip():
+                        result = api("PATCH", f'/journal/{entry["id"]}', {"mood":edit_mood,"content":edit_content.strip()})
+                        if result is not None:
+                            st.session_state["flash_message"] = "Reflection updated."
+                            st.rerun()
+                    else:
+                        st.warning("Reflection cannot be empty.")
+            if st.button("Delete reflection", key=f'journal_del_{entry["id"]}'):
+                result = api("DELETE", f'/journal/{entry["id"]}')
+                if result is not None:
+                    st.session_state["flash_message"] = "Reflection deleted."
+                    st.rerun()
