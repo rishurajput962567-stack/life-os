@@ -324,10 +324,14 @@ elif page in dims and page != "Finance":
                 api("POST","/tasks",{"dimension":dimension,"title":title.strip(),"priority":priority,"due_date":str(due),"goal_id":goal_opts.get(goal_label)})
                 st.rerun()
         for t in tasks:
-            x,y=st.columns([5,1])
+            x,y,z=st.columns([5,1,1])
             x.write(("✅ " if t["done"] else "⬜ ")+t["title"]+f' · {t["priority"]}')
             if y.button("Undo" if t["done"] else "Done",key=f'task_{t["id"]}'):
-                api("PATCH",f'/tasks/{t["id"]}/complete',params={"done":str(not t["done"]).lower()}); st.rerun()
+                result=api("PATCH",f'/tasks/{t["id"]}/complete',params={"done":str(not t["done"]).lower()})
+                if result is not None: st.rerun()
+            if z.button("Delete",key=f'task_del_{t["id"]}'):
+                result=api("DELETE",f'/tasks/{t["id"]}')
+                if result is not None: st.rerun()
     with tab3:
         with st.form(f"{dimension}_habit"):
             title=st.text_input("Habit name")
@@ -335,9 +339,13 @@ elif page in dims and page != "Finance":
             if st.form_submit_button("Add habit") and title.strip():
                 api("POST","/habits",{"dimension":dimension,"title":title.strip(),"frequency":frequency}); st.rerun()
         for h in habits:
-            x,y=st.columns([5,1]); x.write(f'🔁 {h["title"]} · {h["frequency"]}')
+            x,y,z=st.columns([4,1,1]); x.write(f'🔁 {h["title"]} · {h["frequency"]}')
             if y.button("Check in",key=f'habit_{h["id"]}'):
-                api("POST",f'/habits/{h["id"]}/checkins',{"checkin_date":str(date.today()),"done":True}); st.success("Habit checked in.")
+                result=api("POST",f'/habits/{h["id"]}/checkins',{"checkin_date":str(date.today()),"done":True})
+                if result is not None: st.success("Habit checked in.")
+            if z.button("Delete",key=f'habit_del_{h["id"]}'):
+                result=api("DELETE",f'/habits/{h["id"]}')
+                if result is not None: st.rerun()
 
 elif page == "Finance":
     st.header("💎 Finance")
@@ -355,7 +363,11 @@ elif page == "Finance":
         if st.form_submit_button("Save transaction") and category.strip():
             api("POST","/finance/transactions",{"kind":kind,"amount":amount,"category":category.strip(),"note":note,"transaction_date":str(txdate)}); st.rerun()
     for r in records:
-        st.write(f'{"➕" if r["kind"]=="income" else "➖"} ₹{r["amount"]:,.2f} · {r["category"]} · {r["transaction_date"]}')
+        x,y=st.columns([6,1])
+        x.write(f'{"➕" if r["kind"]=="income" else "➖"} ₹{r["amount"]:,.2f} · {r["category"]} · {r["transaction_date"]}')
+        if y.button("Delete",key=f'tx_del_{r["id"]}'):
+            result=api("DELETE",f'/finance/transactions/{r["id"]}')
+            if result is not None: st.rerun()
     st.divider()
     st.subheader("Financial goals and actions")
     finance_goals=api("GET","/goals",params={"dimension":"finance"}) or []
@@ -367,14 +379,28 @@ elif page == "Finance":
             api("POST","/goals",{"dimension":"finance","title":goal_title.strip(),"target_date":str(goal_date)})
             st.rerun()
     for g in finance_goals:
-        st.write(f'🎯 {g["title"]} · {g["status"]}')
+        x,y,z=st.columns([5,1,1])
+        x.write(f'🎯 {g["title"]} · {g["status"]}')
+        if y.button("Done",key=f'fin_goal_done_{g["id"]}'):
+            result=api("PATCH",f'/goals/{g["id"]}',{"status":"completed"})
+            if result is not None: st.rerun()
+        if z.button("Delete",key=f'fin_goal_del_{g["id"]}'):
+            result=api("DELETE",f'/goals/{g["id"]}')
+            if result is not None: st.rerun()
     with st.form("finance_task_form"):
         task_title=st.text_input("Financial action")
         if st.form_submit_button("Add financial action") and task_title.strip():
             api("POST","/tasks",{"dimension":"finance","title":task_title.strip(),"priority":"medium"})
             st.rerun()
     for t in finance_tasks:
-        st.write(("✅ " if t["done"] else "⬜ ")+t["title"])
+        x,y,z=st.columns([5,1,1])
+        x.write(("✅ " if t["done"] else "⬜ ")+t["title"])
+        if y.button("Undo" if t["done"] else "Done",key=f'fin_task_{t["id"]}'):
+            result=api("PATCH",f'/tasks/{t["id"]}/complete',params={"done":str(not t["done"]).lower()})
+            if result is not None: st.rerun()
+        if z.button("Delete",key=f'fin_task_del_{t["id"]}'):
+            result=api("DELETE",f'/tasks/{t["id"]}')
+            if result is not None: st.rerun()
 
 elif page == "AI Planner":
     st.header("✦ AI Life Planner")
