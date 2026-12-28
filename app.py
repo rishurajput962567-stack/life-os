@@ -104,13 +104,10 @@ if "user" not in st.session_state: st.session_state.user = None
 
 if not st.session_state.token:
     hero()
-    left, right = st.columns([1.1, 1])
-    with left:
-        st.subheader("Your life, in sync.")
-        st.write("Mind · Body · Career · Finance")
-        st.markdown("Create a private account to keep your goals, habits, journal and finance records together.")
-        st.caption("Your password is stored as an Argon2 hash. Never reuse an important password.")
-    with right:
+    st.subheader("Your life, in sync.")
+    st.write("🧠 Mind  ·  ⚡ Body  ·  🚀 Career  ·  💎 Finance")
+    st.markdown("Create a private space for your goals, habits, journal and money tracking.")
+    with st.container(border=True):
         mode = st.radio("Welcome", ["Login", "Create account"], horizontal=True)
         with st.form("auth_form"):
             name = st.text_input("Name") if mode == "Create account" else None
@@ -131,6 +128,7 @@ if not st.session_state.token:
                     st.session_state.token = result["access_token"]
                     st.session_state.user = result["user"]
                     st.rerun()
+    st.caption("Your password is protected with Argon2 hashing. Use a unique password.")
     st.stop()
 
 with st.sidebar:
