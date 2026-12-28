@@ -321,6 +321,22 @@ elif page in dims and page != "Finance":
             with st.expander(f'{g["title"]} · {g["status"]}'):
                 st.write(g.get("description") or "No description")
                 st.caption(f'Target: {g.get("target_date") or "Not set"}')
+                try:
+                    goal_target = date.fromisoformat(g["target_date"]) if g.get("target_date") else date.today()
+                except (TypeError, ValueError):
+                    goal_target = date.today()
+                with st.form(f'goal_edit_{g["id"]}'):
+                    edit_goal_title = st.text_input("Goal title", value=g["title"], key=f'goal_title_{g["id"]}')
+                    edit_goal_desc = st.text_area("Description", value=g.get("description") or "", key=f'goal_desc_{g["id"]}')
+                    edit_goal_target = st.date_input("Target date", value=goal_target, key=f'goal_target_{g["id"]}')
+                    if st.form_submit_button("Save goal changes"):
+                        if edit_goal_title.strip():
+                            result = api("PATCH", f'/goals/{g["id"]}', {"title":edit_goal_title.strip(),"description":edit_goal_desc,"target_date":str(edit_goal_target)})
+                            if result is not None:
+                                st.session_state["flash_message"] = "Goal updated."
+                                st.rerun()
+                        else:
+                            st.warning("Goal title cannot be empty.")
                 if st.button("Mark completed",key=f'goal_done_{g["id"]}'):
                     result=api("PATCH",f'/goals/{g["id"]}',{"status":"completed"})
                     if result is not None: st.rerun()
@@ -338,6 +354,23 @@ elif page in dims and page != "Finance":
                 result=api("POST","/tasks",{"dimension":dimension,"title":title.strip(),"priority":priority,"due_date":str(due),"goal_id":goal_opts.get(goal_label)})
                 if result is not None: st.rerun()
         for t in tasks:
+            with st.expander(f'Edit task · {t["title"]}'):
+                try:
+                    task_due = date.fromisoformat(t["due_date"]) if t.get("due_date") else date.today()
+                except (TypeError, ValueError):
+                    task_due = date.today()
+                with st.form(f'task_edit_{t["id"]}'):
+                    edit_task_title = st.text_input("Task title", value=t["title"], key=f'task_title_{t["id"]}')
+                    edit_task_priority = st.selectbox("Priority", ["low","medium","high"], index=["low","medium","high"].index(t["priority"]) if t["priority"] in ["low","medium","high"] else 1, key=f'task_priority_{t["id"]}')
+                    edit_task_due = st.date_input("Due date", value=task_due, key=f'task_due_{t["id"]}')
+                    if st.form_submit_button("Save task changes"):
+                        if edit_task_title.strip():
+                            result = api("PATCH", f'/tasks/{t["id"]}', {"title":edit_task_title.strip(),"priority":edit_task_priority,"due_date":str(edit_task_due)})
+                            if result is not None:
+                                st.session_state["flash_message"] = "Task updated."
+                                st.rerun()
+                        else:
+                            st.warning("Task title cannot be empty.")
             x,y,z=st.columns([5,1,1])
             x.write(("✅ " if t["done"] else "⬜ ")+t["title"]+f' · {t["priority"]}')
             if y.button("Undo" if t["done"] else "Done",key=f'task_{t["id"]}'):
@@ -356,6 +389,18 @@ elif page in dims and page != "Finance":
         for h in habits:
             checkins = api("GET", f'/habits/{h["id"]}/checkins') or []
             checked_today = any(item["date"] == str(date.today()) and item["done"] for item in checkins)
+            with st.expander(f'Edit habit · {h["title"]}'):
+                with st.form(f'habit_edit_{h["id"]}'):
+                    edit_habit_title = st.text_input("Habit name", value=h["title"], key=f'habit_title_{h["id"]}')
+                    edit_habit_frequency = st.selectbox("Frequency", ["daily","weekly"], index=0 if h["frequency"] == "daily" else 1, key=f'habit_frequency_{h["id"]}')
+                    if st.form_submit_button("Save habit changes"):
+                        if edit_habit_title.strip():
+                            result = api("PATCH", f'/habits/{h["id"]}', {"title":edit_habit_title.strip(),"frequency":edit_habit_frequency})
+                            if result is not None:
+                                st.session_state["flash_message"] = "Habit updated."
+                                st.rerun()
+                        else:
+                            st.warning("Habit name cannot be empty.")
             x,y,z=st.columns([4,1,1])
             x.write(("✅ " if checked_today else "◯ ") + f'{h["title"]} · {h["frequency"]}')
             if y.button("Undo" if checked_today else "Check in",key=f'habit_{h["id"]}'):
