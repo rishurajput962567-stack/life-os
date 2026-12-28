@@ -22,6 +22,7 @@ FastAPI + SQLAlchemy + PostgreSQL on Railway. Local development falls back to SQ
 
 Core API:
 - `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`
+- `GET /account/export`, `DELETE /account` (authenticated personal-data export and permanent account deletion)
 - `GET /me`, `GET /dashboard`, `GET /weekly-review`
 - `GET|POST|PATCH|DELETE /goals`
 - `GET|POST|PATCH|DELETE /tasks`, `PATCH /tasks/{id}/complete`
@@ -47,4 +48,4 @@ uvicorn main:app --reload
 ```
 
 ## Important limitations before a public SaaS launch
-The current planner uses fixed starter templates, not a connected AI model. The interface is 3D-inspired rather than a full WebGL 3D world. Finance is a manual tracker, not connected to banks or payment providers. Password reset, email verification, account deletion/data export, formal database migrations, automated test coverage, backups and an independent security review remain to be completed. Do not enter bank credentials or highly sensitive personal/medical information.
+The current planner uses fixed starter templates, not a connected AI model. The interface is 3D-inspired rather than a full WebGL 3D world. Finance is a manual tracker, not connected to banks or payment providers. Email verification and password reset still need a verified email-delivery provider. Formal database migrations, automated test coverage, monitored backups and an independent security review are still required before a broad public launch. The planner remains template-based until an AI provider and secured API key are configured. Notifications and paid subscriptions also require external provider setup. Do not enter bank credentials or highly sensitive personal/medical information.
