@@ -98,6 +98,49 @@ input,textarea,[data-baseweb="select"]>div { border-radius:10px !important; }
   color:#e4eaff !important;
 }
 
+
+/* Typed text visibility: inputs, textareas and editable controls */
+.stApp [data-testid="stTextInput"] input,
+.stApp [data-testid="stTextArea"] textarea,
+.stApp [data-testid="stNumberInput"] input,
+.stApp [data-testid="stDateInput"] input,
+.stApp [data-testid="stPasswordInput"] input,
+.stApp [data-baseweb="input"] input,
+.stApp [data-baseweb="textarea"] textarea {
+  background: #101b32 !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  caret-color: #a9baff !important;
+  font-size: 16px !important;
+  font-weight: 500 !important;
+  line-height: 1.55 !important;
+  opacity: 1 !important;
+  text-shadow: none !important;
+}
+.stApp [data-testid="stTextInput"] [data-baseweb="input"],
+.stApp [data-testid="stTextArea"] [data-baseweb="textarea"],
+.stApp [data-testid="stNumberInput"] [data-baseweb="input"],
+.stApp [data-testid="stDateInput"] [data-baseweb="input"] {
+  background: #101b32 !important;
+  border: 1px solid #7185b4 !important;
+  border-radius: 11px !important;
+}
+.stApp input::placeholder,
+.stApp textarea::placeholder {
+  color: #c0cbe2 !important;
+  -webkit-text-fill-color: #c0cbe2 !important;
+  opacity: 1 !important;
+  font-weight: 400 !important;
+}
+.stApp input:focus, .stApp textarea:focus {
+  outline: 2px solid #829aff !important;
+  outline-offset: 1px !important;
+}
+.stApp input::selection, .stApp textarea::selection {
+  background: #536dfe !important;
+  color: #ffffff !important;
+}
+
 /* Responsive polish: desktop depth, mobile-first readability */
 .stMainBlockContainer { max-width: 1180px; padding-top: 1.5rem; padding-bottom: 3rem; }
 [data-testid="stHeader"] { background:rgba(8,13,25,.72); }
