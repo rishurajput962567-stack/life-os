@@ -448,3 +448,41 @@ def weekly_review(user: User = Depends(get_current_user), db: Session = Depends(
     habit_done = db.scalar(select(func.count()).select_from(HabitCheckin).where(HabitCheckin.user_id == user.id, HabitCheckin.checkin_date >= since, HabitCheckin.done.is_(True))) or 0
     return {"period_days": 7, "tasks_created": created, "tasks_completed": completed, "completion_rate": round(completed / created * 100, 1) if created else 0, "habit_checkins": habit_done}
 
+
+
+class PlannerIn(BaseModel):
+    dimension: str
+    goal: str = Field(min_length=3, max_length=200)
+    horizon_days: int = Field(default=30, ge=7, le=365)
+
+@app.post("/planner/plan", status_code=201)
+def create_plan(data: PlannerIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    dimension = validate_dimension(data.dimension)
+    templates = {
+        "mind": ["Write down your current baseline and desired outcome", "Schedule 20 minutes of focused learning", "Practice one reflection or mindfulness session", "Review what distracted you and adjust your environment", "Complete a weekly reflection and measure progress"],
+        "body": ["Record your current baseline and choose a realistic target", "Plan three manageable movement sessions this week", "Set a consistent sleep and recovery routine", "Track one simple wellbeing habit each day", "Review energy, consistency and recovery at the end of the week"],
+        "career": ["Define the skill or career outcome and how to measure it", "Break the outcome into three learning milestones", "Complete one focused 30-minute practice session", "Build or improve one small portfolio project", "Review progress and share one piece of work for feedback"],
+        "finance": ["Write down your current monthly income and essential expenses", "Set a realistic savings target for the chosen period", "Track every expense for the next seven days", "Choose one expense to reduce or one income skill to improve", "Review your balance and adjust your budget"]
+    }
+    target = (datetime.now(timezone.utc).date() + timedelta(days=data.horizon_days)).isoformat()
+    goal = Goal(user_id=user.id, dimension=dimension, title=data.goal.strip(), description=f"Starter {data.horizon_days}-day plan. Review and adapt these actions to your circumstances.", target_date=target)
+    db.add(goal)
+    db.flush()
+    tasks = []
+    for index, title in enumerate(templates[dimension]):
+        task = Task(user_id=user.id, goal_id=goal.id, dimension=dimension, title=title, due_date=(datetime.now(timezone.utc).date() + timedelta(days=min(index * max(1, data.horizon_days // 5), data.horizon_days))).isoformat(), priority="medium")
+        db.add(task)
+        tasks.append(task)
+    db.commit()
+    db.refresh(goal)
+    return {"goal": {"id": goal.id, "dimension": goal.dimension, "title": goal.title, "target_date": goal.target_date}, "tasks": [{"id": t.id, "title": t.title, "due_date": t.due_date, "priority": t.priority, "done": t.done} for t in tasks], "note": "Template-based starter plan; not professional, medical or financial advice."}
+
+@app.get("/today")
+def today(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    today_date = datetime.now(timezone.utc).date().isoformat()
+    tasks = db.scalars(select(Task).where(Task.user_id == user.id, Task.due_date == today_date).order_by(Task.done, Task.priority.desc())).all()
+    habits = db.scalars(select(Habit).where(Habit.user_id == user.id)).all()
+    checkins = db.scalars(select(HabitCheckin).where(HabitCheckin.user_id == user.id, HabitCheckin.checkin_date == today_date, HabitCheckin.done.is_(True))).all()
+    checked = {x.habit_id for x in checkins}
+    return {"date": today_date, "tasks": [{"id": t.id, "dimension": t.dimension, "title": t.title, "priority": t.priority, "done": t.done} for t in tasks], "habits": [{"id": h.id, "dimension": h.dimension, "title": h.title, "checked_in": h.id in checked} for h in habits]}
+
