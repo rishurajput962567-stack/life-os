@@ -1,0 +1,323 @@
+"""LIFE OS API: authenticated, per-user life management backend."""
+import hashlib
+import os
+import secrets
+from datetime import datetime, timedelta, timezone
+from typing import Optional
+
+from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import OAuth2PasswordBearer
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pwdlib import PasswordHash
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, String, Text, create_engine, select, func
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker, Session
+
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./life_os.db")
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql+psycopg://", 1)
+elif DATABASE_URL.startswith("postgresql://") and "+psycopg" not in DATABASE_URL:
+    DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+psycopg://", 1)
+
+engine = create_engine(
+    DATABASE_URL,
+    pool_pre_ping=True,
+    connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {},
+)
+SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+password_hash = PasswordHash.recommended()
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
+
+class Base(DeclarativeBase):
+    pass
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(100))
+    password_hash: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+class SessionToken(Base):
+    __tablename__ = "sessions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+class Goal(Base):
+    __tablename__ = "goals"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    dimension: Mapped[str] = mapped_column(String(20), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    target_date: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="active")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+class Task(Base):
+    __tablename__ = "tasks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    goal_id: Mapped[Optional[int]] = mapped_column(ForeignKey("goals.id", ondelete="SET NULL"), nullable=True)
+    dimension: Mapped[str] = mapped_column(String(20), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    due_date: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    priority: Mapped[str] = mapped_column(String(10), default="medium")
+    done: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+class Habit(Base):
+    __tablename__ = "habits"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    dimension: Mapped[str] = mapped_column(String(20), index=True)
+    title: Mapped[str] = mapped_column(String(160))
+    frequency: Mapped[str] = mapped_column(String(20), default="daily")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+class HabitCheckin(Base):
+    __tablename__ = "habit_checkins"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    habit_id: Mapped[int] = mapped_column(ForeignKey("habits.id", ondelete="CASCADE"), index=True)
+    checkin_date: Mapped[str] = mapped_column(String(10))
+    done: Mapped[bool] = mapped_column(Boolean, default=True)
+
+class JournalEntry(Base):
+    __tablename__ = "journal_entries"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    entry_date: Mapped[str] = mapped_column(String(10))
+    mood: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
+    content: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+class Transaction(Base):
+    __tablename__ = "transactions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(10))  # income or expense
+    amount: Mapped[float] = mapped_column(Float)
+    category: Mapped[str] = mapped_column(String(80))
+    note: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    transaction_date: Mapped[str] = mapped_column(String(10))
+
+Base.metadata.create_all(bind=engine)
+
+app = FastAPI(title="LIFE OS API", version="0.2.0", description="Personal operating system across Mind, Body, Career and Finance.")
+origins = os.getenv("CORS_ORIGINS", "*").split(",")
+app.add_middleware(CORSMiddleware, allow_origins=origins, allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+def digest(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
+    session = db.scalar(select(SessionToken).where(SessionToken.token_hash == digest(token)))
+    if not session or session.expires_at < datetime.now(timezone.utc):
+        raise HTTPException(status_code=401, detail="Session expired or invalid", headers={"WWW-Authenticate": "Bearer"})
+    user = db.get(User, session.user_id)
+    if not user:
+        raise HTTPException(status_code=401, detail="User not found")
+    return user
+
+class RegisterIn(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    email: EmailStr
+    password: str = Field(min_length=10, max_length=128)
+
+class LoginIn(BaseModel):
+    email: EmailStr
+    password: str
+
+class GoalIn(BaseModel):
+    dimension: str
+    title: str = Field(min_length=1, max_length=200)
+    description: Optional[str] = None
+    target_date: Optional[str] = None
+
+class TaskIn(BaseModel):
+    dimension: str
+    title: str = Field(min_length=1, max_length=200)
+    goal_id: Optional[int] = None
+    due_date: Optional[str] = None
+    priority: str = "medium"
+    done: bool = False
+
+class HabitIn(BaseModel):
+    dimension: str
+    title: str = Field(min_length=1, max_length=160)
+    frequency: str = "daily"
+
+class CheckinIn(BaseModel):
+    checkin_date: str
+    done: bool = True
+
+class JournalIn(BaseModel):
+    entry_date: str
+    mood: Optional[str] = None
+    content: str = Field(min_length=1, max_length=10000)
+
+class TransactionIn(BaseModel):
+    kind: str
+    amount: float = Field(gt=0)
+    category: str
+    note: Optional[str] = None
+    transaction_date: str
+
+def validate_dimension(value: str):
+    if value.lower() not in {"mind", "body", "career", "finance"}:
+        raise HTTPException(422, "dimension must be mind, body, career or finance")
+    return value.lower()
+
+@app.get("/health")
+def health():
+    with engine.connect() as connection:
+        connection.execute(select(1))
+    return {"status": "ok", "service": "life-os-api", "dimensions": ["mind", "body", "career", "finance"]}
+
+@app.post("/auth/register", status_code=201)
+def register(data: RegisterIn, db: Session = Depends(get_db)):
+    email = data.email.lower()
+    if db.scalar(select(User).where(User.email == email)):
+        raise HTTPException(409, "Email already registered")
+    user = User(email=email, name=data.name.strip(), password_hash=password_hash.hash(data.password))
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return {"id": user.id, "name": user.name, "email": user.email}
+
+@app.post("/auth/login")
+def login(data: LoginIn, db: Session = Depends(get_db)):
+    user = db.scalar(select(User).where(User.email == data.email.lower()))
+    if not user or not password_hash.verify(data.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Incorrect email or password")
+    token = secrets.token_urlsafe(48)
+    db.add(SessionToken(user_id=user.id, token_hash=digest(token), expires_at=datetime.now(timezone.utc) + timedelta(days=30)))
+    db.commit()
+    return {"access_token": token, "token_type": "bearer", "expires_in": 2592000, "user": {"id": user.id, "name": user.name, "email": user.email}}
+
+@app.post("/auth/logout")
+def logout(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
+    session = db.scalar(select(SessionToken).where(SessionToken.token_hash == digest(token)))
+    if session:
+        db.delete(session)
+        db.commit()
+    return {"message": "Logged out"}
+
+@app.get("/me")
+def me(user: User = Depends(get_current_user)):
+    return {"id": user.id, "name": user.name, "email": user.email}
+
+@app.post("/goals", status_code=201)
+def create_goal(data: GoalIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = Goal(user_id=user.id, dimension=validate_dimension(data.dimension), title=data.title.strip(), description=data.description, target_date=data.target_date)
+    db.add(item); db.commit(); db.refresh(item)
+    return {"id": item.id, "dimension": item.dimension, "title": item.title, "description": item.description, "target_date": item.target_date, "status": item.status}
+
+@app.get("/goals")
+def list_goals(dimension: Optional[str] = None, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    query = select(Goal).where(Goal.user_id == user.id)
+    if dimension: query = query.where(Goal.dimension == validate_dimension(dimension))
+    return [{"id": x.id, "dimension": x.dimension, "title": x.title, "description": x.description, "target_date": x.target_date, "status": x.status} for x in db.scalars(query.order_by(Goal.id.desc())).all()]
+
+@app.delete("/goals/{goal_id}")
+def delete_goal(goal_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = db.scalar(select(Goal).where(Goal.id == goal_id, Goal.user_id == user.id))
+    if not item: raise HTTPException(404, "Goal not found")
+    db.delete(item); db.commit()
+    return {"deleted": True}
+
+@app.post("/tasks", status_code=201)
+def create_task(data: TaskIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    dimension = validate_dimension(data.dimension)
+    if data.goal_id and not db.scalar(select(Goal).where(Goal.id == data.goal_id, Goal.user_id == user.id)):
+        raise HTTPException(404, "Goal not found")
+    item = Task(user_id=user.id, dimension=dimension, title=data.title.strip(), goal_id=data.goal_id, due_date=data.due_date, priority=data.priority, done=data.done)
+    db.add(item); db.commit(); db.refresh(item)
+    return {"id": item.id, "dimension": item.dimension, "title": item.title, "goal_id": item.goal_id, "due_date": item.due_date, "priority": item.priority, "done": item.done}
+
+@app.get("/tasks")
+def list_tasks(dimension: Optional[str] = None, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    query = select(Task).where(Task.user_id == user.id)
+    if dimension: query = query.where(Task.dimension == validate_dimension(dimension))
+    return [{"id": x.id, "dimension": x.dimension, "title": x.title, "goal_id": x.goal_id, "due_date": x.due_date, "priority": x.priority, "done": x.done} for x in db.scalars(query.order_by(Task.done, Task.id.desc())).all()]
+
+@app.patch("/tasks/{task_id}/complete")
+def complete_task(task_id: int, done: bool = True, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = db.scalar(select(Task).where(Task.id == task_id, Task.user_id == user.id))
+    if not item: raise HTTPException(404, "Task not found")
+    item.done = done; db.commit()
+    return {"id": item.id, "done": item.done}
+
+@app.post("/habits", status_code=201)
+def create_habit(data: HabitIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = Habit(user_id=user.id, dimension=validate_dimension(data.dimension), title=data.title.strip(), frequency=data.frequency)
+    db.add(item); db.commit(); db.refresh(item)
+    return {"id": item.id, "dimension": item.dimension, "title": item.title, "frequency": item.frequency}
+
+@app.get("/habits")
+def list_habits(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    items = db.scalars(select(Habit).where(Habit.user_id == user.id).order_by(Habit.id.desc())).all()
+    return [{"id": x.id, "dimension": x.dimension, "title": x.title, "frequency": x.frequency} for x in items]
+
+@app.post("/habits/{habit_id}/checkins", status_code=201)
+def habit_checkin(habit_id: int, data: CheckinIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    habit = db.scalar(select(Habit).where(Habit.id == habit_id, Habit.user_id == user.id))
+    if not habit: raise HTTPException(404, "Habit not found")
+    item = db.scalar(select(HabitCheckin).where(HabitCheckin.habit_id == habit_id, HabitCheckin.user_id == user.id, HabitCheckin.checkin_date == data.checkin_date))
+    if item: item.done = data.done
+    else: db.add(HabitCheckin(user_id=user.id, habit_id=habit_id, checkin_date=data.checkin_date, done=data.done))
+    db.commit()
+    return {"habit_id": habit_id, "date": data.checkin_date, "done": data.done}
+
+@app.get("/journal")
+def list_journal(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    items = db.scalars(select(JournalEntry).where(JournalEntry.user_id == user.id).order_by(JournalEntry.entry_date.desc())).all()
+    return [{"id": x.id, "entry_date": x.entry_date, "mood": x.mood, "content": x.content} for x in items]
+
+@app.post("/journal", status_code=201)
+def create_journal(data: JournalIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = JournalEntry(user_id=user.id, entry_date=data.entry_date, mood=data.mood, content=data.content)
+    db.add(item); db.commit(); db.refresh(item)
+    return {"id": item.id, "entry_date": item.entry_date, "mood": item.mood, "content": item.content}
+
+@app.get("/finance/transactions")
+def list_transactions(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    items = db.scalars(select(Transaction).where(Transaction.user_id == user.id).order_by(Transaction.transaction_date.desc())).all()
+    return [{"id": x.id, "kind": x.kind, "amount": x.amount, "category": x.category, "note": x.note, "transaction_date": x.transaction_date} for x in items]
+
+@app.post("/finance/transactions", status_code=201)
+def create_transaction(data: TransactionIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if data.kind not in {"income", "expense"}: raise HTTPException(422, "kind must be income or expense")
+    item = Transaction(user_id=user.id, kind=data.kind, amount=data.amount, category=data.category, note=data.note, transaction_date=data.transaction_date)
+    db.add(item); db.commit(); db.refresh(item)
+    return {"id": item.id, "kind": item.kind, "amount": item.amount, "category": item.category, "note": item.note, "transaction_date": item.transaction_date}
+
+@app.get("/dashboard")
+def dashboard(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    goals = db.scalar(select(func.count()).select_from(Goal).where(Goal.user_id == user.id, Goal.status == "active")) or 0
+    tasks = db.scalar(select(func.count()).select_from(Task).where(Task.user_id == user.id)) or 0
+    done = db.scalar(select(func.count()).select_from(Task).where(Task.user_id == user.id, Task.done.is_(True))) or 0
+    finance = {}
+    for dimension in ("mind", "body", "career", "finance"):
+        finance[dimension] = {
+            "goals": db.scalar(select(func.count()).select_from(Goal).where(Goal.user_id == user.id, Goal.dimension == dimension)) or 0,
+            "tasks": db.scalar(select(func.count()).select_from(Task).where(Task.user_id == user.id, Task.dimension == dimension)) or 0,
+        }
+    income = db.scalar(select(func.coalesce(func.sum(Transaction.amount), 0)).where(Transaction.user_id == user.id, Transaction.kind == "income")) or 0
+    expenses = db.scalar(select(func.coalesce(func.sum(Transaction.amount), 0)).where(Transaction.user_id == user.id, Transaction.kind == "expense")) or 0
+    return {"active_goals": goals, "total_tasks": tasks, "completed_tasks": done, "completion_rate": round(done / tasks * 100, 1) if tasks else 0, "dimensions": finance, "finance": {"income": income, "expenses": expenses, "balance": income - expenses}}
+
+@app.get("/docs-info")
+def docs_info():
+    return {"openapi": "/docs", "note": "API docs are public; all personal data routes require a bearer token."}
