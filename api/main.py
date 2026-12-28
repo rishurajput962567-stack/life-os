@@ -321,3 +321,130 @@ def dashboard(user: User = Depends(get_current_user), db: Session = Depends(get_
 @app.get("/docs-info")
 def docs_info():
     return {"openapi": "/docs", "note": "API docs are public; all personal data routes require a bearer token."}
+
+
+
+class GoalUpdate(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    description: Optional[str] = None
+    target_date: Optional[str] = None
+    status: Optional[str] = None
+
+class TaskUpdate(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    due_date: Optional[str] = None
+    priority: Optional[str] = None
+    done: Optional[bool] = None
+    goal_id: Optional[int] = None
+
+class HabitUpdate(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=1, max_length=160)
+    frequency: Optional[str] = None
+
+class JournalUpdate(BaseModel):
+    entry_date: Optional[str] = None
+    mood: Optional[str] = None
+    content: Optional[str] = Field(default=None, min_length=1, max_length=10000)
+
+class TransactionUpdate(BaseModel):
+    kind: Optional[str] = None
+    amount: Optional[float] = Field(default=None, gt=0)
+    category: Optional[str] = None
+    note: Optional[str] = None
+    transaction_date: Optional[str] = None
+
+@app.patch("/goals/{goal_id}")
+def update_goal(goal_id: int, data: GoalUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = db.scalar(select(Goal).where(Goal.id == goal_id, Goal.user_id == user.id))
+    if not item: raise HTTPException(404, "Goal not found")
+    changes = data.model_dump(exclude_unset=True)
+    if "status" in changes and changes["status"] not in {"active", "completed", "paused"}:
+        raise HTTPException(422, "status must be active, completed or paused")
+    for key, value in changes.items(): setattr(item, key, value)
+    db.commit()
+    return {"id": item.id, "dimension": item.dimension, "title": item.title, "description": item.description, "target_date": item.target_date, "status": item.status}
+
+@app.patch("/tasks/{task_id}")
+def update_task(task_id: int, data: TaskUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = db.scalar(select(Task).where(Task.id == task_id, Task.user_id == user.id))
+    if not item: raise HTTPException(404, "Task not found")
+    changes = data.model_dump(exclude_unset=True)
+    if "goal_id" in changes and changes["goal_id"] is not None:
+        if not db.scalar(select(Goal).where(Goal.id == changes["goal_id"], Goal.user_id == user.id)):
+            raise HTTPException(404, "Goal not found")
+    if changes.get("priority") is not None and changes["priority"] not in {"low", "medium", "high"}:
+        raise HTTPException(422, "priority must be low, medium or high")
+    for key, value in changes.items(): setattr(item, key, value)
+    db.commit()
+    return {"id": item.id, "dimension": item.dimension, "title": item.title, "goal_id": item.goal_id, "due_date": item.due_date, "priority": item.priority, "done": item.done}
+
+@app.delete("/tasks/{task_id}")
+def delete_task(task_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = db.scalar(select(Task).where(Task.id == task_id, Task.user_id == user.id))
+    if not item: raise HTTPException(404, "Task not found")
+    db.delete(item); db.commit()
+    return {"deleted": True}
+
+@app.patch("/habits/{habit_id}")
+def update_habit(habit_id: int, data: HabitUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = db.scalar(select(Habit).where(Habit.id == habit_id, Habit.user_id == user.id))
+    if not item: raise HTTPException(404, "Habit not found")
+    for key, value in data.model_dump(exclude_unset=True).items(): setattr(item, key, value)
+    db.commit()
+    return {"id": item.id, "dimension": item.dimension, "title": item.title, "frequency": item.frequency}
+
+@app.delete("/habits/{habit_id}")
+def delete_habit(habit_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = db.scalar(select(Habit).where(Habit.id == habit_id, Habit.user_id == user.id))
+    if not item: raise HTTPException(404, "Habit not found")
+    db.delete(item); db.commit()
+    return {"deleted": True}
+
+@app.get("/habits/{habit_id}/checkins")
+def list_habit_checkins(habit_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    habit = db.scalar(select(Habit).where(Habit.id == habit_id, Habit.user_id == user.id))
+    if not habit: raise HTTPException(404, "Habit not found")
+    items = db.scalars(select(HabitCheckin).where(HabitCheckin.habit_id == habit_id, HabitCheckin.user_id == user.id).order_by(HabitCheckin.checkin_date.desc())).all()
+    return [{"date": x.checkin_date, "done": x.done} for x in items]
+
+@app.patch("/journal/{entry_id}")
+def update_journal(entry_id: int, data: JournalUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = db.scalar(select(JournalEntry).where(JournalEntry.id == entry_id, JournalEntry.user_id == user.id))
+    if not item: raise HTTPException(404, "Journal entry not found")
+    for key, value in data.model_dump(exclude_unset=True).items(): setattr(item, key, value)
+    db.commit()
+    return {"id": item.id, "entry_date": item.entry_date, "mood": item.mood, "content": item.content}
+
+@app.delete("/journal/{entry_id}")
+def delete_journal(entry_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = db.scalar(select(JournalEntry).where(JournalEntry.id == entry_id, JournalEntry.user_id == user.id))
+    if not item: raise HTTPException(404, "Journal entry not found")
+    db.delete(item); db.commit()
+    return {"deleted": True}
+
+@app.patch("/finance/transactions/{transaction_id}")
+def update_transaction(transaction_id: int, data: TransactionUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = db.scalar(select(Transaction).where(Transaction.id == transaction_id, Transaction.user_id == user.id))
+    if not item: raise HTTPException(404, "Transaction not found")
+    changes = data.model_dump(exclude_unset=True)
+    if changes.get("kind") is not None and changes["kind"] not in {"income", "expense"}:
+        raise HTTPException(422, "kind must be income or expense")
+    for key, value in changes.items(): setattr(item, key, value)
+    db.commit()
+    return {"id": item.id, "kind": item.kind, "amount": item.amount, "category": item.category, "note": item.note, "transaction_date": item.transaction_date}
+
+@app.delete("/finance/transactions/{transaction_id}")
+def delete_transaction(transaction_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = db.scalar(select(Transaction).where(Transaction.id == transaction_id, Transaction.user_id == user.id))
+    if not item: raise HTTPException(404, "Transaction not found")
+    db.delete(item); db.commit()
+    return {"deleted": True}
+
+@app.get("/weekly-review")
+def weekly_review(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    since = (datetime.now(timezone.utc).date() - timedelta(days=7)).isoformat()
+    created = db.scalar(select(func.count()).select_from(Task).where(Task.user_id == user.id, Task.created_at >= datetime.now(timezone.utc) - timedelta(days=7))) or 0
+    completed = db.scalar(select(func.count()).select_from(Task).where(Task.user_id == user.id, Task.done.is_(True), Task.created_at >= datetime.now(timezone.utc) - timedelta(days=7))) or 0
+    habit_done = db.scalar(select(func.count()).select_from(HabitCheckin).where(HabitCheckin.user_id == user.id, HabitCheckin.checkin_date >= since, HabitCheckin.done.is_(True))) or 0
+    return {"period_days": 7, "tasks_created": created, "tasks_completed": completed, "completion_rate": round(completed / created * 100, 1) if created else 0, "habit_checkins": habit_done}
+
