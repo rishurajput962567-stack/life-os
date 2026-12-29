@@ -208,6 +208,29 @@ def api(method, path, payload=None, params=None):
         st.error(f"Backend connection issue: {exc}")
         return None
 
+
+def pricing_page():
+    st.header("✦ Simple, transparent pricing")
+    st.caption("Start free. Upgrade only when paid features are ready and useful to you.")
+    plans = [
+        ("Free", "₹0", "For trying LIFE OS", ["Four life dimensions", "Goals, tasks and habits", "Basic weekly review"], "Available in beta"),
+        ("Founding Member", "₹99", "Early supporter plan · proposed", ["Everything in Free", "Founding-member pricing", "Early access to new features"], "Coming soon"),
+        ("Pro", "₹299", "For serious personal growth · proposed", ["Everything in Founding Member", "Advanced planning and insights", "Future AI-powered workflows"], "Coming soon"),
+    ]
+    cols = st.columns(3)
+    for col, plan in zip(cols, plans):
+        name, price, audience, features, status = plan
+        with col:
+            with st.container(border=True):
+                st.subheader(name)
+                st.markdown(f"## {price}<span style='font-size:14px;color:#aebbd5'> / month</span>", unsafe_allow_html=True)
+                st.caption(audience)
+                for feature in features:
+                    st.write("✓ " + feature)
+                st.info(status)
+    st.warning("Paid subscriptions are not enabled yet. No payment is collected on this page. Prices are proposed and may change after beta feedback.")
+    st.caption("LIFE OS beta is currently free. We will announce paid-plan availability before charging anyone.")
+
 def hero():
     st.markdown('<div class="hero"><div class="hero-kicker">PERSONAL AI OPERATING SYSTEM</div><h1>One AI. Your Entire Life.</h1><p>Four dimensions. One direction. Make every day count.</p></div>', unsafe_allow_html=True)
 
@@ -251,12 +274,14 @@ if not st.session_state.token:
                     st.session_state.user = result["user"]
                     st.rerun()
     st.caption("Your password is protected with Argon2 hashing. Use a unique password.")
+    st.divider()
+    pricing_page()
     st.stop()
 
 with st.sidebar:
     st.markdown("## ✦ LIFE OS")
     st.caption(f"Welcome, {st.session_state.user.get('name','Builder')}")
-    page = st.radio("Workspace", ["Overview", "Mind", "Body", "Career", "Finance", "Goal Planner", "Weekly Review", "Account"])
+    page = st.radio("Workspace", ["Overview", "Mind", "Body", "Career", "Finance", "Goal Planner", "Weekly Review", "Pricing", "Account"])
     if st.button("Log out", use_container_width=True):
         result = api("POST", "/auth/logout")
         if result is not None:
@@ -541,6 +566,10 @@ elif page == "Weekly Review":
                 if result is not None:
                     st.session_state["flash_message"] = "Reflection deleted."
                     st.rerun()
+
+
+elif page == "Pricing":
+    pricing_page()
 
 
 elif page == "Account":
