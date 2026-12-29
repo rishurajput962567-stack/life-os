@@ -278,6 +278,12 @@ def pricing_page():
         st.info(f'Your current plan: **{current.get("plan_name", current.get("plan_code", "Free"))}** · Status: **{current.get("status", "free")}**')
         if current.get("status") in {"authenticated", "pending"}:
             st.caption("Razorpay has received the subscription authentication. Final activation is confirmed by its webhook.")
+        if current.get("status") in {"active", "authenticated", "created", "pending", "halted"}:
+            if st.button("Cancel subscription", key="cancel_billing_subscription"):
+                cancelled = api("POST", "/billing/cancel")
+                if cancelled and cancelled.get("cancelled"):
+                    st.success("Your subscription has been cancelled.")
+                    st.rerun()
         if st.button("Refresh subscription status", key="refresh_billing_status"):
             st.rerun()
     available = api("GET", "/billing/plans") or []
