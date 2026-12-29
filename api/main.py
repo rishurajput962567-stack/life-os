@@ -675,6 +675,32 @@ def verify_billing_checkout(data: BillingVerifyIn, user: User = Depends(get_curr
     return {"verified": True, "status": subscription.status,
             "message": "Payment signature verified. Subscription activation is confirmed by Razorpay webhook."}
 
+@app.post("/billing/cancel")
+def cancel_billing_subscription(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    key_id = os.getenv("RAZORPAY_KEY_ID")
+    key_secret = os.getenv("RAZORPAY_KEY_SECRET")
+    subscription = db.scalar(select(BillingSubscription).where(
+        BillingSubscription.user_id == user.id,
+        BillingSubscription.status.in_(["active", "authenticated", "created", "pending", "halted"])
+    ).order_by(BillingSubscription.id.desc()))
+    if not subscription:
+        raise HTTPException(status_code=404, detail="No cancellable subscription was found.")
+    if not key_id or not key_secret:
+        raise HTTPException(status_code=503, detail="Subscription management is not configured.")
+    try:
+        response = requests.post(
+            f"https://api.razorpay.com/v1/subscriptions/{subscription.razorpay_subscription_id}/cancel",
+            json={"cancel_at_cycle_end": 0}, auth=(key_id, key_secret), timeout=15
+        )
+    except requests.RequestException:
+        raise HTTPException(status_code=502, detail="Could not reach the payment provider. Please try again.")
+    if response.status_code >= 400:
+        raise HTTPException(status_code=502, detail="Payment provider could not cancel this subscription.")
+    result = response.json()
+    subscription.status = result.get("status", "cancelled")
+    db.commit()
+    return {"cancelled": subscription.status == "cancelled", "status": subscription.status}
+
 @app.post("/billing/webhook")
 async def razorpay_billing_webhook(request: Request, db: Session = Depends(get_db)):
     webhook_secret = os.getenv("RAZORPAY_WEBHOOK_SECRET")
