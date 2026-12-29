@@ -210,26 +210,38 @@ def api(method, path, payload=None, params=None):
 
 
 def pricing_page():
-    st.header("✦ Simple, transparent pricing")
-    st.caption("Start free. Upgrade only when paid features are ready and useful to you.")
+    st.header("✦ LIFE OS plans")
+    st.caption("The beta is free. Paid checkout opens only after payment credentials and plans are configured.")
+    current = api("GET", "/billing/me") if st.session_state.get("token") else {"plan_code": "free", "status": "free"}
+    if current:
+        st.info(f'Your current plan: **{current.get("plan_name", current.get("plan_code", "Free"))}** · Status: **{current.get("status", "free")}**')
     plans = [
-        ("Free", "₹0", "For trying LIFE OS", ["Four life dimensions", "Goals, tasks and habits", "Basic weekly review"], "Available in beta"),
-        ("Founding Member", "₹99", "Early supporter plan · proposed", ["Everything in Free", "Founding-member pricing", "Early access to new features"], "Coming soon"),
-        ("Pro", "₹299", "For serious personal growth · proposed", ["Everything in Founding Member", "Advanced planning and insights", "Future AI-powered workflows"], "Coming soon"),
+        ("Free", "₹0", "free", ["Four life dimensions", "Goals, tasks and habits", "Basic weekly review"]),
+        ("Founding Member", "₹99", "starter", ["Everything in Free", "Founding-member early access", "Support the product"]),
+        ("Pro", "₹299", "pro", ["Everything in Free", "Advanced planning and insights", "Future AI-powered workflows"]),
+        ("Premium", "₹599", "premium", ["Everything in Pro", "Future premium workflows", "Priority feature feedback"]),
     ]
-    cols = st.columns(3)
-    for col, plan in zip(cols, plans):
-        name, price, audience, features, status = plan
+    cols = st.columns(4)
+    for col, (name, price, code, features) in zip(cols, plans):
         with col:
             with st.container(border=True):
                 st.subheader(name)
-                st.markdown(f"## {price}<span style='font-size:14px;color:#aebbd5'> / month</span>", unsafe_allow_html=True)
-                st.caption(audience)
+                st.markdown(f"## {price}<span style='font-size:13px;color:#aebbd5'> / month</span>", unsafe_allow_html=True)
                 for feature in features:
                     st.write("✓ " + feature)
-                st.info(status)
-    st.warning("Paid subscriptions are not enabled yet. No payment is collected on this page. Prices are proposed and may change after beta feedback.")
-    st.caption("LIFE OS beta is currently free. We will announce paid-plan availability before charging anyone.")
+                if code == "free":
+                    st.success("Available now")
+                elif not st.session_state.get("token"):
+                    st.caption("Login to request checkout")
+                elif current and current.get("plan_code") == code and current.get("status") == "active":
+                    st.success("Your active plan")
+                else:
+                    if st.button(f"Choose {name}", key=f"choose_plan_{code}", use_container_width=True):
+                        result = api("POST", "/billing/checkout", {"plan_code": code})
+                        if result and result.get("checkout_url"):
+                            st.link_button("Continue to secure checkout", result["checkout_url"], use_container_width=True)
+                            st.caption("Complete payment on Razorpay. Your plan activates only after a verified provider webhook.")
+    st.caption("Prices are proposed beta pricing. Paid checkout is unavailable until the owner configures Razorpay keys, plan IDs and webhook secret. No payment is collected before that.")
 
 def hero():
     st.markdown('<div class="hero"><div class="hero-kicker">PERSONAL AI OPERATING SYSTEM</div><h1>One AI. Your Entire Life.</h1><p>Four dimensions. One direction. Make every day count.</p></div>', unsafe_allow_html=True)
