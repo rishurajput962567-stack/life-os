@@ -3,6 +3,7 @@ import json
 from datetime import date
 import requests
 import streamlit as st
+import streamlit.components.v1 as components
 
 API = os.getenv("LIFE_OS_API_URL", "https://life-os-api-production-8f5412c1.up.railway.app").rstrip("/")
 st.set_page_config(page_title="LIFE OS", page_icon="✦", layout="wide", initial_sidebar_state="auto")
@@ -209,12 +210,76 @@ def api(method, path, payload=None, params=None):
         return None
 
 
+def razorpay_subscription_checkout(checkout):
+    token = st.session_state.get("token", "")
+    options = {
+        "key": checkout["key_id"],
+        "subscription_id": checkout["subscription_id"],
+        "name": "LIFE OS",
+        "description": f'{checkout.get("plan_name", "LIFE OS plan")} monthly subscription',
+        "theme": {"color": "#6478ff"},
+        "handler": None,
+    }
+    options_json = json.dumps(options)
+    api_json = json.dumps(API)
+    token_json = json.dumps(token)
+    sub_json = json.dumps(checkout["subscription_id"])
+    html = f"""
+    <div style="font-family:Arial,sans-serif;color:#edf2ff;background:#111c35;border:1px solid #53658c;border-radius:14px;padding:14px">
+      <p style="margin:0 0 10px;font-weight:600">Secure Razorpay checkout</p>
+      <button id="lifeos-pay" style="background:#6578ff;color:white;border:0;border-radius:9px;padding:11px 16px;font-weight:700;cursor:pointer">Continue to payment</button>
+      <p id="lifeos-result" style="font-size:13px;color:#c5d1ee;margin:10px 0 0">Your subscription will activate only after server-side verification and Razorpay confirmation.</p>
+    </div>
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+    <script>
+    const opts = {options_json};
+    const apiUrl = {api_json};
+    const bearer = {token_json};
+    const subscriptionId = {sub_json};
+    const button = document.getElementById("lifeos-pay");
+    const result = document.getElementById("lifeos-result");
+    button.addEventListener("click", function() {{
+      const rzp = new Razorpay({{
+        ...opts,
+        handler: async function(response) {{
+          result.textContent = "Verifying payment securely…";
+          try {{
+            const verified = await fetch(apiUrl + "/billing/verify", {{
+              method: "POST",
+              headers: {{"Content-Type":"application/json","Authorization":"Bearer " + bearer}},
+              body: JSON.stringify({{
+                subscription_id: subscriptionId,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature
+              }})
+            }});
+            const data = await verified.json();
+            if (!verified.ok) throw new Error(data.detail || "Verification failed");
+            result.textContent = "Payment signature verified. Subscription status: " + data.status + ". Refresh LIFE OS in a moment for webhook activation.";
+            button.disabled = true;
+          }} catch (error) {{
+            result.textContent = "Payment received but verification needs attention: " + error.message + ". Contact LIFE OS support before retrying.";
+          }}
+        }},
+        modal: {{ ondismiss: function() {{ result.textContent = "Checkout closed. Your plan remains unchanged until payment is verified."; }} }}
+      }});
+      rzp.open();
+    }});
+    </script>
+    """
+    components.html(html, height=145, scrolling=False)
+
+
 def pricing_page():
     st.header("✦ LIFE OS plans")
-    st.caption("The beta is free. Paid plans will open after secure payment setup is complete.")
+    st.caption("Start free. Upgrade when you are ready.")
     current = api("GET", "/billing/me") if st.session_state.get("token") else {"plan_code": "free", "status": "free"}
     if current:
         st.info(f'Your current plan: **{current.get("plan_name", current.get("plan_code", "Free"))}** · Status: **{current.get("status", "free")}**')
+        if current.get("status") in {"authenticated", "pending"}:
+            st.caption("Razorpay has received the subscription authentication. Final activation is confirmed by its webhook.")
+        if st.button("Refresh subscription status", key="refresh_billing_status"):
+            st.rerun()
     available = api("GET", "/billing/plans") or []
     plan_status = {item["code"]: item for item in available}
     plans = [
@@ -242,10 +307,10 @@ def pricing_page():
                 else:
                     if st.button(f"Choose {name}", key=f"choose_plan_{code}", use_container_width=True):
                         result = api("POST", "/billing/checkout", {"plan_code": code})
-                        if result and result.get("checkout_url"):
-                            st.link_button("Continue to secure checkout", result["checkout_url"], use_container_width=True)
-                            st.caption("Your plan activates only after a verified payment webhook.")
-    st.caption("Prices are proposed. LIFE OS will not collect paid subscriptions until Razorpay credentials, monthly plans and webhook verification are configured and tested.")
+                        if result and result.get("subscription_id") and result.get("key_id"):
+                            st.success("Subscription created. Continue with secure checkout below.")
+                            razorpay_subscription_checkout(result)
+    st.caption("Prices are proposed. Test-mode payments must be fully verified before live keys are enabled. Paid features must be delivered before public charging.")
 
 def hero():
     st.markdown('<div class="hero"><div class="hero-kicker">PERSONAL AI OPERATING SYSTEM</div><h1>One AI. Your Entire Life.</h1><p>Four dimensions. One direction. Make every day count.</p></div>', unsafe_allow_html=True)
