@@ -1,11 +1,13 @@
 """LIFE OS API: authenticated, per-user life management backend."""
 import hashlib
+import hmac
+import json
 import os
 import secrets
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
@@ -104,6 +106,24 @@ class Transaction(Base):
     category: Mapped[str] = mapped_column(String(80))
     note: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     transaction_date: Mapped[str] = mapped_column(String(10))
+
+
+class BillingSubscription(Base):
+    __tablename__ = "billing_subscriptions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    razorpay_subscription_id: Mapped[str] = mapped_column(String(100), unique=True, index=True)
+    plan_code: Mapped[str] = mapped_column(String(30))
+    status: Mapped[str] = mapped_column(String(30), default="created", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+class BillingWebhookEvent(Base):
+    __tablename__ = "billing_webhook_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    event_id: Mapped[str] = mapped_column(String(120), unique=True, index=True)
+    event_type: Mapped[str] = mapped_column(String(80))
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 Base.metadata.create_all(bind=engine)
 
@@ -554,3 +574,110 @@ def delete_account(user: User = Depends(get_current_user), db: Session = Depends
     db.delete(user)
     db.commit()
     return {"deleted": True}
+
+
+# --- Razorpay subscriptions ---
+BILLING_PLANS = {
+    "starter": {"name": "Founding Member", "amount_inr": 99, "env": "RAZORPAY_PLAN_ID_STARTER"},
+    "pro": {"name": "Pro", "amount_inr": 299, "env": "RAZORPAY_PLAN_ID_PRO"},
+    "premium": {"name": "Premium", "amount_inr": 599, "env": "RAZORPAY_PLAN_ID_PREMIUM"},
+}
+
+class BillingCheckoutIn(BaseModel):
+    plan_code: str = Field(pattern="^(starter|pro|premium)$")
+
+@app.get("/billing/plans")
+def billing_plans():
+    return [{"code": "free", "name": "Free", "amount_inr": 0, "billing": "free"},
+            *[{"code": code, "name": plan["name"], "amount_inr": plan["amount_inr"], "billing": "monthly"} for code, plan in BILLING_PLANS.items()]]
+
+@app.get("/billing/me")
+def billing_me(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    subscription = db.scalar(select(BillingSubscription).where(
+        BillingSubscription.user_id == user.id,
+        BillingSubscription.status.in_(["active", "authenticated", "created", "pending", "halted"])
+    ).order_by(BillingSubscription.id.desc()))
+    if not subscription:
+        return {"plan_code": "free", "status": "free"}
+    plan = BILLING_PLANS.get(subscription.plan_code, {})
+    return {"plan_code": subscription.plan_code, "plan_name": plan.get("name", subscription.plan_code),
+            "status": subscription.status, "razorpay_subscription_id": subscription.razorpay_subscription_id}
+
+@app.post("/billing/checkout", status_code=201)
+def create_billing_checkout(data: BillingCheckoutIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    key_id = os.getenv("RAZORPAY_KEY_ID")
+    key_secret = os.getenv("RAZORPAY_KEY_SECRET")
+    plan = BILLING_PLANS[data.plan_code]
+    plan_id = os.getenv(plan["env"])
+    if not key_id or not key_secret or not plan_id:
+        raise HTTPException(status_code=503, detail="Paid checkout is not configured yet. LIFE OS beta remains free.")
+    existing = db.scalar(select(BillingSubscription).where(
+        BillingSubscription.user_id == user.id,
+        BillingSubscription.status.in_(["active", "authenticated", "created", "pending"])
+    ))
+    if existing and existing.status in {"active", "authenticated"}:
+        raise HTTPException(status_code=409, detail="You already have an active paid subscription.")
+    if existing and existing.status in {"created", "pending"}:
+        raise HTTPException(status_code=409, detail="A subscription checkout is already pending. Complete or cancel it before starting another.")
+    payload = {
+        "plan_id": plan_id,
+        "total_count": 120,
+        "quantity": 1,
+        "customer_notify": 1,
+        "notes": {"life_os_user_id": str(user.id), "plan_code": data.plan_code}
+    }
+    try:
+        response = requests.post("https://api.razorpay.com/v1/subscriptions", json=payload,
+                                 auth=(key_id, key_secret), timeout=15)
+    except requests.RequestException:
+        raise HTTPException(status_code=502, detail="Could not reach the payment provider. Please try again.")
+    if response.status_code >= 400:
+        raise HTTPException(status_code=502, detail="Payment provider could not create the subscription. Check plan configuration.")
+    result = response.json()
+    subscription_id = result.get("id")
+    short_url = result.get("short_url")
+    if not subscription_id or not short_url:
+        raise HTTPException(status_code=502, detail="Payment provider returned an incomplete checkout response.")
+    db.add(BillingSubscription(user_id=user.id, razorpay_subscription_id=subscription_id,
+                               plan_code=data.plan_code, status=result.get("status", "created")))
+    db.commit()
+    return {"subscription_id": subscription_id, "checkout_url": short_url, "status": result.get("status", "created"),
+            "plan_code": data.plan_code, "amount_inr": plan["amount_inr"]}
+
+@app.post("/billing/webhook")
+async def razorpay_billing_webhook(request: Request, db: Session = Depends(get_db)):
+    webhook_secret = os.getenv("RAZORPAY_WEBHOOK_SECRET")
+    if not webhook_secret:
+        raise HTTPException(status_code=503, detail="Billing webhook is not configured.")
+    raw_body = await request.body()
+    signature = request.headers.get("x-razorpay-signature", "")
+    expected = hmac.new(webhook_secret.encode(), raw_body, hashlib.sha256).hexdigest()
+    if not signature or not hmac.compare_digest(expected, signature):
+        raise HTTPException(status_code=401, detail="Invalid webhook signature.")
+    try:
+        payload = json.loads(raw_body)
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=400, detail="Invalid webhook payload.")
+    event_id = request.headers.get("x-razorpay-event-id") or hashlib.sha256(raw_body).hexdigest()
+    if db.scalar(select(BillingWebhookEvent).where(BillingWebhookEvent.event_id == event_id)):
+        return {"received": True, "duplicate": True}
+    event_type = payload.get("event", "unknown")
+    entity = payload.get("payload", {}).get("subscription", {}).get("entity", {})
+    subscription_id = entity.get("id")
+    if subscription_id:
+        subscription = db.scalar(select(BillingSubscription).where(
+            BillingSubscription.razorpay_subscription_id == subscription_id))
+        if subscription:
+            status_map = {
+                "subscription.activated": "active", "subscription.charged": "active",
+                "subscription.authenticated": "authenticated", "subscription.pending": "pending",
+                "subscription.halted": "halted", "subscription.paused": "paused",
+                "subscription.resumed": "active", "subscription.cancelled": "cancelled",
+                "subscription.completed": "completed"
+            }
+            if event_type in status_map:
+                subscription.status = status_map[event_type]
+    db.add(BillingWebhookEvent(event_id=event_id, event_type=event_type))
+    db.commit()
+    return {"received": True}
+
