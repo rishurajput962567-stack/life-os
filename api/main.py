@@ -588,8 +588,11 @@ class BillingCheckoutIn(BaseModel):
 
 @app.get("/billing/plans")
 def billing_plans():
-    return [{"code": "free", "name": "Free", "amount_inr": 0, "billing": "free"},
-            *[{"code": code, "name": plan["name"], "amount_inr": plan["amount_inr"], "billing": "monthly"} for code, plan in BILLING_PLANS.items()]]
+    return [{"code": "free", "name": "Free", "amount_inr": 0, "billing": "free", "checkout_enabled": True},
+            *[{"code": code, "name": plan["name"], "amount_inr": plan["amount_inr"], "billing": "monthly",
+               "checkout_enabled": bool(os.getenv("RAZORPAY_KEY_ID") and os.getenv("RAZORPAY_KEY_SECRET")
+                                        and os.getenv("RAZORPAY_WEBHOOK_SECRET") and os.getenv(plan["env"]))}
+              for code, plan in BILLING_PLANS.items()]]
 
 @app.get("/billing/me")
 def billing_me(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -609,7 +612,7 @@ def create_billing_checkout(data: BillingCheckoutIn, user: User = Depends(get_cu
     key_secret = os.getenv("RAZORPAY_KEY_SECRET")
     plan = BILLING_PLANS[data.plan_code]
     plan_id = os.getenv(plan["env"])
-    if not key_id or not key_secret or not plan_id:
+    if not key_id or not key_secret or not os.getenv("RAZORPAY_WEBHOOK_SECRET") or not plan_id:
         raise HTTPException(status_code=503, detail="Paid checkout is not configured yet. LIFE OS beta remains free.")
     existing = db.scalar(select(BillingSubscription).where(
         BillingSubscription.user_id == user.id,
