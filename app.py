@@ -233,12 +233,12 @@ def pricing_page():
                     st.write("✓ " + feature)
                 if code == "free":
                     st.success("Available now")
+                elif not plan_status.get(code, {}).get("checkout_enabled", False):
+                    st.info("Coming soon")
                 elif not st.session_state.get("token"):
                     st.caption("Login to subscribe")
                 elif current and current.get("plan_code") == code and current.get("status") == "active":
                     st.success("Your active plan")
-                elif not plan_status.get(code, {}).get("checkout_enabled", False):
-                    st.info("Coming soon")
                 else:
                     if st.button(f"Choose {name}", key=f"choose_plan_{code}", use_container_width=True):
                         result = api("POST", "/billing/checkout", {"plan_code": code})
