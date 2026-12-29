@@ -29,6 +29,8 @@ engine = create_engine(
 )
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 password_hash = PasswordHash.recommended()
+# A dummy Argon2 hash keeps unknown-email and wrong-password login paths comparable.
+DUMMY_PASSWORD_HASH = password_hash.hash(secrets.token_urlsafe(32))
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
 class Base(DeclarativeBase):
@@ -129,8 +131,32 @@ class BillingWebhookEvent(Base):
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="LIFE OS API", version="0.2.0", description="Personal operating system across Mind, Body, Career and Finance.")
-origins = os.getenv("CORS_ORIGINS", "*").split(",")
-app.add_middleware(CORSMiddleware, allow_origins=origins, allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+# The frontend calls the API from its embedded checkout frame. Keep browser origins
+# explicit; bearer-token auth does not require cookie credentials.
+default_origins = [
+    "https://life-os-production-fa7393c1.up.railway.app",
+    "http://localhost:8501",
+    "http://127.0.0.1:8501",
+]
+origins = [origin.strip() for origin in os.getenv("CORS_ORIGINS", ",".join(default_origins)).split(",") if origin.strip()]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
+    max_age=600,
+)
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    response.headers.setdefault("Cache-Control", "no-store")
+    return response
 
 def get_db():
     db = SessionLocal()
@@ -239,8 +265,10 @@ def register(data: RegisterIn, db: Session = Depends(get_db)):
 
 @app.post("/auth/login")
 def login(data: LoginIn, db: Session = Depends(get_db)):
-    user = db.scalar(select(User).where(User.email == data.email.lower()))
-    if not user or not password_hash.verify(data.password, user.password_hash):
+    user = db.scalar(select(User).where(User.email == data.email.lower().strip()))
+    stored_hash = user.password_hash if user else DUMMY_PASSWORD_HASH
+    password_ok = password_hash.verify(data.password, stored_hash)
+    if not user or not password_ok:
         raise HTTPException(status_code=401, detail="Incorrect email or password")
     token = secrets.token_urlsafe(48)
     db.add(SessionToken(user_id=user.id, token_hash=digest(token), expires_at=datetime.now(timezone.utc) + timedelta(days=30)))
@@ -315,13 +343,14 @@ def list_habits(user: User = Depends(get_current_user), db: Session = Depends(ge
 
 @app.post("/habits/{habit_id}/checkins", status_code=201)
 def habit_checkin(habit_id: int, data: CheckinIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    checkin_date = validate_iso_date(data.checkin_date, "checkin_date", required=True)
     habit = db.scalar(select(Habit).where(Habit.id == habit_id, Habit.user_id == user.id))
     if not habit: raise HTTPException(404, "Habit not found")
-    item = db.scalar(select(HabitCheckin).where(HabitCheckin.habit_id == habit_id, HabitCheckin.user_id == user.id, HabitCheckin.checkin_date == data.checkin_date))
+    item = db.scalar(select(HabitCheckin).where(HabitCheckin.habit_id == habit_id, HabitCheckin.user_id == user.id, HabitCheckin.checkin_date == checkin_date))
     if item: item.done = data.done
-    else: db.add(HabitCheckin(user_id=user.id, habit_id=habit_id, checkin_date=data.checkin_date, done=data.done))
+    else: db.add(HabitCheckin(user_id=user.id, habit_id=habit_id, checkin_date=checkin_date, done=data.done))
     db.commit()
-    return {"habit_id": habit_id, "date": data.checkin_date, "done": data.done}
+    return {"habit_id": habit_id, "date": checkin_date, "done": data.done}
 
 @app.get("/journal")
 def list_journal(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -330,6 +359,8 @@ def list_journal(user: User = Depends(get_current_user), db: Session = Depends(g
 
 @app.post("/journal", status_code=201)
 def create_journal(data: JournalIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if data.mood is not None and data.mood not in {"Low", "Okay", "Good", "Great"}:
+        raise HTTPException(422, "mood must be Low, Okay, Good or Great")
     item = JournalEntry(user_id=user.id, entry_date=validate_iso_date(data.entry_date, "entry_date", required=True), mood=data.mood, content=clean_required(data.content, "Journal content", 10000))
     db.add(item); db.commit(); db.refresh(item)
     return {"id": item.id, "entry_date": item.entry_date, "mood": item.mood, "content": item.content}
