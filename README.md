@@ -23,6 +23,7 @@ FastAPI + SQLAlchemy + PostgreSQL on Railway. Local development falls back to SQ
 Core API:
 - `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`
 - `GET /account/export`, `DELETE /account` (authenticated personal-data export and permanent account deletion)
+- `GET /billing/plans`, `GET /billing/me`, `POST /billing/checkout`, `POST /billing/webhook` (Razorpay subscription checkout and signed webhook processing)
 - `GET /me`, `GET /dashboard`, `GET /weekly-review`
 - `GET|POST|PATCH|DELETE /goals`
 - `GET|POST|PATCH|DELETE /tasks`, `PATCH /tasks/{id}/complete`
@@ -48,4 +49,4 @@ uvicorn main:app --reload
 ```
 
 ## Important limitations before a public SaaS launch
-The current planner uses fixed starter templates, not a connected AI model. The interface is 3D-inspired rather than a full WebGL 3D world. Finance is a manual tracker, not connected to banks or payment providers. Email verification and password reset still need a verified email-delivery provider. Formal database migrations, automated test coverage, monitored backups and an independent security review are still required before a broad public launch. The planner remains template-based until an AI provider and secured API key are configured. Notifications and paid subscriptions also require external provider setup. Do not enter bank credentials or highly sensitive personal/medical information.
+The current planner uses fixed starter templates, not a connected AI model. The interface is 3D-inspired rather than a full WebGL 3D world. Finance is a manual tracker, not connected to banks or payment providers. Email verification and password reset still need a verified email-delivery provider. Formal database migrations, automated test coverage, monitored backups and an independent security review are still required before a broad public launch. The planner remains template-based until an AI provider and secured API key are configured. Notifications require an external provider. Razorpay billing endpoints and signed webhook handling are implemented, but paid checkout remains disabled until `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PLAN_ID_STARTER`, `RAZORPAY_PLAN_ID_PRO`, and `RAZORPAY_PLAN_ID_PREMIUM` are configured on the API service. Create the monthly plans in Razorpay test mode first; test webhook signatures and subscription activation before enabling live keys. Do not enter bank credentials or highly sensitive personal/medical information.
