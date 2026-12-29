@@ -211,10 +211,12 @@ def api(method, path, payload=None, params=None):
 
 def pricing_page():
     st.header("✦ LIFE OS plans")
-    st.caption("The beta is free. Paid checkout opens only after payment credentials and plans are configured.")
+    st.caption("The beta is free. Paid plans will open after secure payment setup is complete.")
     current = api("GET", "/billing/me") if st.session_state.get("token") else {"plan_code": "free", "status": "free"}
     if current:
         st.info(f'Your current plan: **{current.get("plan_name", current.get("plan_code", "Free"))}** · Status: **{current.get("status", "free")}**')
+    available = api("GET", "/billing/plans") or []
+    plan_status = {item["code"]: item for item in available}
     plans = [
         ("Free", "₹0", "free", ["Four life dimensions", "Goals, tasks and habits", "Basic weekly review"]),
         ("Founding Member", "₹99", "starter", ["Everything in Free", "Founding-member early access", "Support the product"]),
@@ -232,16 +234,18 @@ def pricing_page():
                 if code == "free":
                     st.success("Available now")
                 elif not st.session_state.get("token"):
-                    st.caption("Login to request checkout")
+                    st.caption("Login to subscribe")
                 elif current and current.get("plan_code") == code and current.get("status") == "active":
                     st.success("Your active plan")
+                elif not plan_status.get(code, {}).get("checkout_enabled", False):
+                    st.info("Coming soon")
                 else:
                     if st.button(f"Choose {name}", key=f"choose_plan_{code}", use_container_width=True):
                         result = api("POST", "/billing/checkout", {"plan_code": code})
                         if result and result.get("checkout_url"):
                             st.link_button("Continue to secure checkout", result["checkout_url"], use_container_width=True)
-                            st.caption("Complete payment on Razorpay. Your plan activates only after a verified provider webhook.")
-    st.caption("Prices are proposed beta pricing. Paid checkout is unavailable until the owner configures Razorpay keys, plan IDs and webhook secret. No payment is collected before that.")
+                            st.caption("Your plan activates only after a verified payment webhook.")
+    st.caption("Prices are proposed. LIFE OS will not collect paid subscriptions until Razorpay credentials, monthly plans and webhook verification are configured and tested.")
 
 def hero():
     st.markdown('<div class="hero"><div class="hero-kicker">PERSONAL AI OPERATING SYSTEM</div><h1>One AI. Your Entire Life.</h1><p>Four dimensions. One direction. Make every day count.</p></div>', unsafe_allow_html=True)
