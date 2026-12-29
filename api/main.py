@@ -569,7 +569,7 @@ def export_account_data(user: User = Depends(get_current_user), db: Session = De
 def delete_account(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Permanently delete the authenticated user's account and all associated personal data."""
     user_id = user.id
-    for model in (HabitCheckin, JournalEntry, Transaction, Task, Habit, Goal, SessionToken):
+    for model in (HabitCheckin, JournalEntry, Transaction, Task, Habit, Goal, BillingSubscription, SessionToken):
         db.query(model).filter(model.user_id == user_id).delete(synchronize_session=False)
     db.delete(user)
     db.commit()
