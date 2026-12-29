@@ -4,6 +4,7 @@ import hmac
 import json
 import os
 import secrets
+import requests
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
@@ -586,6 +587,11 @@ BILLING_PLANS = {
 class BillingCheckoutIn(BaseModel):
     plan_code: str = Field(pattern="^(starter|pro|premium)$")
 
+class BillingVerifyIn(BaseModel):
+    subscription_id: str = Field(min_length=8, max_length=100)
+    razorpay_payment_id: str = Field(min_length=8, max_length=100)
+    razorpay_signature: str = Field(min_length=32, max_length=256)
+
 @app.get("/billing/plans")
 def billing_plans():
     return [{"code": "free", "name": "Free", "amount_inr": 0, "billing": "free", "checkout_enabled": True},
@@ -638,14 +644,36 @@ def create_billing_checkout(data: BillingCheckoutIn, user: User = Depends(get_cu
         raise HTTPException(status_code=502, detail="Payment provider could not create the subscription. Check plan configuration.")
     result = response.json()
     subscription_id = result.get("id")
-    short_url = result.get("short_url")
-    if not subscription_id or not short_url:
-        raise HTTPException(status_code=502, detail="Payment provider returned an incomplete checkout response.")
+    if not subscription_id:
+        raise HTTPException(status_code=502, detail="Payment provider did not return a subscription ID.")
     db.add(BillingSubscription(user_id=user.id, razorpay_subscription_id=subscription_id,
                                plan_code=data.plan_code, status=result.get("status", "created")))
     db.commit()
-    return {"subscription_id": subscription_id, "checkout_url": short_url, "status": result.get("status", "created"),
-            "plan_code": data.plan_code, "amount_inr": plan["amount_inr"]}
+    return {"subscription_id": subscription_id, "key_id": key_id,
+            "checkout_url": result.get("short_url"), "status": result.get("status", "created"),
+            "plan_code": data.plan_code, "plan_name": plan["name"], "amount_inr": plan["amount_inr"]}
+
+@app.post("/billing/verify")
+def verify_billing_checkout(data: BillingVerifyIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Verify Razorpay Checkout's subscription authentication signature for this user's pending subscription."""
+    key_secret = os.getenv("RAZORPAY_KEY_SECRET")
+    if not key_secret:
+        raise HTTPException(status_code=503, detail="Payment verification is not configured.")
+    subscription = db.scalar(select(BillingSubscription).where(
+        BillingSubscription.user_id == user.id,
+        BillingSubscription.razorpay_subscription_id == data.subscription_id
+    ))
+    if not subscription:
+        raise HTTPException(status_code=404, detail="Subscription not found for this account.")
+    message = f"{data.razorpay_payment_id}|{subscription.razorpay_subscription_id}".encode()
+    expected = hmac.new(key_secret.encode(), message, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, data.razorpay_signature):
+        raise HTTPException(status_code=400, detail="Payment signature could not be verified.")
+    if subscription.status not in {"active", "cancelled", "completed"}:
+        subscription.status = "authenticated"
+        db.commit()
+    return {"verified": True, "status": subscription.status,
+            "message": "Payment signature verified. Subscription activation is confirmed by Razorpay webhook."}
 
 @app.post("/billing/webhook")
 async def razorpay_billing_webhook(request: Request, db: Session = Depends(get_db)):
@@ -680,6 +708,10 @@ async def razorpay_billing_webhook(request: Request, db: Session = Depends(get_d
             }
             if event_type in status_map:
                 subscription.status = status_map[event_type]
+            elif event_type == "subscription.updated" and entity.get("status") in {
+                "created", "authenticated", "active", "pending", "halted", "paused", "cancelled", "completed"
+            }:
+                subscription.status = entity["status"]
     db.add(BillingWebhookEvent(event_id=event_id, event_type=event_type))
     db.commit()
     return {"received": True}
