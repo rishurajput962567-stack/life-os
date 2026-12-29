@@ -554,6 +554,7 @@ def export_account_data(user: User = Depends(get_current_user), db: Session = De
     checkins = db.scalars(select(HabitCheckin).where(HabitCheckin.user_id == user.id).order_by(HabitCheckin.checkin_date)).all()
     journal = db.scalars(select(JournalEntry).where(JournalEntry.user_id == user.id).order_by(JournalEntry.entry_date)).all()
     transactions = db.scalars(select(Transaction).where(Transaction.user_id == user.id).order_by(Transaction.transaction_date)).all()
+    subscriptions = db.scalars(select(BillingSubscription).where(BillingSubscription.user_id == user.id).order_by(BillingSubscription.id)).all()
     return {
         "exported_at": datetime.now(timezone.utc).isoformat(),
         "profile": {"name": user.name, "email": user.email},
@@ -563,6 +564,7 @@ def export_account_data(user: User = Depends(get_current_user), db: Session = De
         "habit_checkins": [{"habit_id": x.habit_id, "date": x.checkin_date, "done": x.done} for x in checkins],
         "journal_entries": [{"id": x.id, "date": x.entry_date, "mood": x.mood, "content": x.content} for x in journal],
         "transactions": [{"id": x.id, "kind": x.kind, "amount": x.amount, "category": x.category, "note": x.note, "date": x.transaction_date} for x in transactions],
+        "subscriptions": [{"plan_code": x.plan_code, "status": x.status, "created_at": x.created_at.isoformat()} for x in subscriptions],
     }
 
 
@@ -596,7 +598,8 @@ class BillingVerifyIn(BaseModel):
 def billing_plans():
     return [{"code": "free", "name": "Free", "amount_inr": 0, "billing": "free", "checkout_enabled": True},
             *[{"code": code, "name": plan["name"], "amount_inr": plan["amount_inr"], "billing": "monthly",
-               "checkout_enabled": bool(os.getenv("RAZORPAY_KEY_ID") and os.getenv("RAZORPAY_KEY_SECRET")
+               "checkout_enabled": bool(os.getenv("LIFE_OS_BILLING_ENABLED", "").lower() == "true"
+                                        and os.getenv("RAZORPAY_KEY_ID") and os.getenv("RAZORPAY_KEY_SECRET")
                                         and os.getenv("RAZORPAY_WEBHOOK_SECRET") and os.getenv(plan["env"]))}
               for code, plan in BILLING_PLANS.items()]]
 
@@ -618,13 +621,14 @@ def create_billing_checkout(data: BillingCheckoutIn, user: User = Depends(get_cu
     key_secret = os.getenv("RAZORPAY_KEY_SECRET")
     plan = BILLING_PLANS[data.plan_code]
     plan_id = os.getenv(plan["env"])
-    if not key_id or not key_secret or not os.getenv("RAZORPAY_WEBHOOK_SECRET") or not plan_id:
-        raise HTTPException(status_code=503, detail="Paid checkout is not configured yet. LIFE OS beta remains free.")
+    if (os.getenv("LIFE_OS_BILLING_ENABLED", "").lower() != "true" or not key_id or not key_secret
+            or not os.getenv("RAZORPAY_WEBHOOK_SECRET") or not plan_id):
+        raise HTTPException(status_code=503, detail="Paid checkout is not enabled yet. LIFE OS beta remains free.")
     existing = db.scalar(select(BillingSubscription).where(
         BillingSubscription.user_id == user.id,
-        BillingSubscription.status.in_(["active", "authenticated", "created", "pending"])
+        BillingSubscription.status.in_(["active", "authenticated", "created", "pending", "halted"])
     ))
-    if existing and existing.status in {"active", "authenticated"}:
+    if existing and existing.status in {"active", "authenticated", "halted"}:
         raise HTTPException(status_code=409, detail="You already have an active paid subscription.")
     if existing and existing.status in {"created", "pending"}:
         raise HTTPException(status_code=409, detail="A subscription checkout is already pending. Complete or cancel it before starting another.")
