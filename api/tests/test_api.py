@@ -196,3 +196,98 @@ def test_planner_creates_dimension_consistent_goal_and_actions():
     tasks = client.get("/tasks", headers=headers, params={"dimension": "career"}).json()
     assert len(tasks) == 5
     assert all(task["goal_id"] == result["goal"]["id"] for task in tasks)
+
+
+def test_billing_checkout_disabled_and_signature_verification(monkeypatch):
+    import hashlib
+    import hmac
+    import json
+    from main import BillingSubscription, SessionLocal
+
+    _, headers = new_account()
+    monkeypatch.delenv("LIFE_OS_BILLING_ENABLED", raising=False)
+    monkeypatch.delenv("RAZORPAY_KEY_ID", raising=False)
+    disabled = client.post("/billing/checkout", headers=headers, json={"plan_code": "starter"})
+    assert disabled.status_code == 503
+    assert "beta remains free" in disabled.json()["detail"]
+
+    # Seed a pending subscription in the isolated test database.
+    with SessionLocal() as db:
+        user = db.scalar(__import__("sqlalchemy").select(__import__("main").User).where(
+            __import__("main").User.email == client.get("/me", headers=headers).json()["email"]
+        ))
+        subscription_id = "sub_test_" + uuid.uuid4().hex[:16]
+        db.add(BillingSubscription(user_id=user.id, razorpay_subscription_id=subscription_id,
+                                   plan_code="starter", status="created"))
+        db.commit()
+
+    secret = "unit-test-key-secret"
+    monkeypatch.setenv("RAZORPAY_KEY_SECRET", secret)
+    payment_id = "pay_test_" + uuid.uuid4().hex[:16]
+    message = f"{payment_id}|{subscription_id}".encode()
+    signature = hmac.new(secret.encode(), message, hashlib.sha256).hexdigest()
+    verified = client.post("/billing/verify", headers=headers, json={
+        "subscription_id": subscription_id,
+        "razorpay_payment_id": payment_id,
+        "razorpay_signature": signature,
+    })
+    assert verified.status_code == 200, verified.text
+    assert verified.json()["verified"] is True
+    assert verified.json()["status"] == "authenticated"
+
+    bad = client.post("/billing/verify", headers=headers, json={
+        "subscription_id": subscription_id,
+        "razorpay_payment_id": payment_id,
+        "razorpay_signature": "0" * 64,
+    })
+    assert bad.status_code == 400
+
+
+def test_billing_webhook_signature_and_idempotency(monkeypatch):
+    import hashlib
+    import hmac
+
+    from main import BillingSubscription, BillingWebhookEvent, SessionLocal, User
+    _, headers = new_account()
+    email = client.get("/me", headers=headers).json()["email"]
+    with SessionLocal() as db:
+        user = db.scalar(__import__("sqlalchemy").select(User).where(User.email == email))
+        subscription_id = "sub_hook_" + uuid.uuid4().hex[:16]
+        db.add(BillingSubscription(user_id=user.id, razorpay_subscription_id=subscription_id,
+                                   plan_code="pro", status="created"))
+        db.commit()
+
+    secret = "unit-test-webhook-secret"
+    monkeypatch.setenv("RAZORPAY_WEBHOOK_SECRET", secret)
+    payload = {
+        "event": "subscription.activated",
+        "payload": {"subscription": {"entity": {"id": subscription_id, "status": "active"}}},
+    }
+    raw = json.dumps(payload, separators=(",", ":")).encode()
+    signature = hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
+    event_id = "evt_" + uuid.uuid4().hex
+    invalid = client.post("/billing/webhook", content=raw, headers={
+        "x-razorpay-signature": "0" * 64, "x-razorpay-event-id": event_id,
+        "content-type": "application/json",
+    })
+    assert invalid.status_code == 401
+
+    accepted = client.post("/billing/webhook", content=raw, headers={
+        "x-razorpay-signature": signature, "x-razorpay-event-id": event_id,
+        "content-type": "application/json",
+    })
+    assert accepted.status_code == 200, accepted.text
+    duplicate = client.post("/billing/webhook", content=raw, headers={
+        "x-razorpay-signature": signature, "x-razorpay-event-id": event_id,
+        "content-type": "application/json",
+    })
+    assert duplicate.status_code == 200
+    assert duplicate.json()["duplicate"] is True
+    with SessionLocal() as db:
+        stored = db.scalar(__import__("sqlalchemy").select(BillingSubscription).where(
+            BillingSubscription.razorpay_subscription_id == subscription_id
+        ))
+        assert stored.status == "active"
+        assert db.scalar(__import__("sqlalchemy").select(BillingWebhookEvent).where(
+            BillingWebhookEvent.event_id == event_id
+        )) is not None
