@@ -335,9 +335,9 @@ if not st.session_state.token:
     with st.container(border=True):
         mode = st.radio("Welcome", ["Login", "Create account"], horizontal=True)
         with st.form("auth_form"):
-            name = st.text_input("Name") if mode == "Create account" else None
-            email = st.text_input("Email")
-            password = st.text_input("Password", type="password")
+            name = st.text_input("Name (required)") if mode == "Create account" else None
+            email = st.text_input("Email (required)")
+            password = st.text_input("Password (required)", type="password", help="Use at least 10 characters.")
             submit = st.form_submit_button("Continue", use_container_width=True)
         if submit:
             if mode == "Create account":
