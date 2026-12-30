@@ -1,6 +1,6 @@
 # LIFE OS
 
-**One AI. Your Entire Life.** A personal operating system across four dimensions: Mind, Body, Career and Finance.
+**One workspace. Your entire life.** A personal life operating system across four dimensions: Mind, Body, Career and Finance. The live-AI planner is a future direction; the current planner uses curated templates.
 
 ## Live application
 - App: https://life-os-production-fa7393c1.up.railway.app
