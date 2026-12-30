@@ -688,3 +688,22 @@ def test_financial_and_fitness_numeric_inputs_reject_non_finite_values():
     unchanged = client.get("/finance/transactions", headers=headers)
     assert unchanged.json()[0]["amount"] == 100
 
+
+
+def test_login_rejects_empty_and_oversized_passwords_before_hash_verification():
+    email, _ = new_account()
+
+    empty_password = client.post("/auth/login", json={
+        "email": email, "password": ""
+    })
+    assert empty_password.status_code == 422
+
+    oversized_password = client.post("/auth/login", json={
+        "email": email, "password": "x" * 129
+    })
+    assert oversized_password.status_code == 422
+
+    valid_password = client.post("/auth/login", json={
+        "email": email, "password": "TestPassword!234"
+    })
+    assert valid_password.status_code == 200, valid_password.text
