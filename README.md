@@ -15,7 +15,7 @@
 - **Finance:** manual income/expense tracking, savings goals and financial actions
 
 ## Organic launch and beta acquisition
-See [`marketing/launch-kit.md`](marketing/launch-kit.md) for truthful product positioning, English/Hinglish launch posts, a moderator-permission outreach message, public student/builder communities to review, a 7-day organic acquisition plan, and activation/retention metrics. The initial goal is to recruit and learn from 20 beta testers before spending on paid ads.
+See [`marketing/launch-kit.md`](marketing/launch-kit.md) for truthful product positioning, English/Hinglish launch posts, moderator-permission outreach, community prospects and a 7-day organic acquisition plan. See [`marketing/beta-launch-operations.md`](marketing/beta-launch-operations.md) for tester onboarding, feedback questions, daily metrics and release gates. The initial goal is to recruit and learn from 20 beta testers before spending on paid ads.
 
 ## Product experience
 The Streamlit app uses a dark, 3D-inspired interface with perspective cards and a time-based daily timeline. It includes account registration/login, a cross-dimension overview, dimension workspaces, a template-based goal-to-action planner, and a weekly review.
