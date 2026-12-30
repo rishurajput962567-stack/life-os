@@ -260,7 +260,7 @@ class WorkoutIn(BaseModel):
     exercise: str = Field(min_length=1, max_length=120)
     sets: Optional[int] = Field(default=None, ge=1, le=100)
     reps: Optional[int] = Field(default=None, ge=1, le=1000)
-    weight_kg: Optional[float] = Field(default=None, ge=0, le=2000)
+    weight_kg: Optional[float] = Field(default=None, ge=0, le=2000, allow_inf_nan=False)
     duration_minutes: Optional[int] = Field(default=None, ge=1, le=1440)
     notes: Optional[str] = Field(default=None, max_length=500)
 
@@ -269,7 +269,7 @@ class WorkoutUpdate(BaseModel):
     exercise: Optional[str] = Field(default=None, min_length=1, max_length=120)
     sets: Optional[int] = Field(default=None, ge=1, le=100)
     reps: Optional[int] = Field(default=None, ge=1, le=1000)
-    weight_kg: Optional[float] = Field(default=None, ge=0, le=2000)
+    weight_kg: Optional[float] = Field(default=None, ge=0, le=2000, allow_inf_nan=False)
     duration_minutes: Optional[int] = Field(default=None, ge=1, le=1440)
     notes: Optional[str] = Field(default=None, max_length=500)
 
@@ -278,7 +278,7 @@ class SkillIn(BaseModel):
     category: str = Field(default="General", max_length=80)
     level: int = Field(default=1, ge=1, le=5)
     target_level: int = Field(default=5, ge=1, le=5)
-    weekly_hours: float = Field(default=0, ge=0, le=168)
+    weekly_hours: float = Field(default=0, ge=0, le=168, allow_inf_nan=False)
     notes: Optional[str] = Field(default=None, max_length=500)
 
 class SkillUpdate(BaseModel):
@@ -286,24 +286,24 @@ class SkillUpdate(BaseModel):
     category: Optional[str] = Field(default=None, max_length=80)
     level: Optional[int] = Field(default=None, ge=1, le=5)
     target_level: Optional[int] = Field(default=None, ge=1, le=5)
-    weekly_hours: Optional[float] = Field(default=None, ge=0, le=168)
+    weekly_hours: Optional[float] = Field(default=None, ge=0, le=168, allow_inf_nan=False)
     notes: Optional[str] = Field(default=None, max_length=500)
 
 class BudgetIn(BaseModel):
     month: str
     category: str = Field(min_length=1, max_length=80)
-    limit_amount: float = Field(gt=0, le=1000000000000)
+    limit_amount: float = Field(gt=0, le=1000000000000, allow_inf_nan=False)
 
 class SavingsIn(BaseModel):
     title: str = Field(min_length=1, max_length=120)
-    target_amount: float = Field(gt=0, le=1000000000000)
-    saved_amount: float = Field(default=0, ge=0, le=1000000000000)
+    target_amount: float = Field(gt=0, le=1000000000000, allow_inf_nan=False)
+    saved_amount: float = Field(default=0, ge=0, le=1000000000000, allow_inf_nan=False)
     target_date: Optional[str] = None
 
 class SavingsUpdate(BaseModel):
     title: Optional[str] = Field(default=None, min_length=1, max_length=120)
-    target_amount: Optional[float] = Field(default=None, gt=0, le=1000000000000)
-    saved_amount: Optional[float] = Field(default=None, ge=0, le=1000000000000)
+    target_amount: Optional[float] = Field(default=None, gt=0, le=1000000000000, allow_inf_nan=False)
+    saved_amount: Optional[float] = Field(default=None, ge=0, le=1000000000000, allow_inf_nan=False)
     target_date: Optional[str] = None
 
 class JournalIn(BaseModel):
@@ -313,7 +313,7 @@ class JournalIn(BaseModel):
 
 class TransactionIn(BaseModel):
     kind: str
-    amount: float = Field(gt=0, le=1000000000000)
+    amount: float = Field(gt=0, le=1000000000000, allow_inf_nan=False)
     category: str = Field(min_length=1, max_length=80)
     note: Optional[str] = Field(default=None, max_length=200)
     transaction_date: str
