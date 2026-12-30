@@ -407,6 +407,18 @@ def test_private_data_isolation_for_every_dimension_resource():
     assert client.get("/journal", headers=other_headers).json() == []
     assert client.get("/finance/transactions", headers=other_headers).json() == []
 
+    # The account export endpoint must apply the same per-user isolation as
+    # the individual list endpoints; another account must receive no records.
+    other_export_response = client.get("/account/export", headers=other_headers)
+    assert other_export_response.status_code == 200, other_export_response.text
+    other_export = other_export_response.json()
+    assert other_export["goals"] == []
+    assert other_export["tasks"] == []
+    assert other_export["habits"] == []
+    assert other_export["habit_checkins"] == []
+    assert other_export["journal_entries"] == []
+    assert other_export["transactions"] == []
+
     assert client.patch(f"/tasks/{task['id']}", headers=other_headers, json={
         "title": "Unauthorized"
     }).status_code == 404
