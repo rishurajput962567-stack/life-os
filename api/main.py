@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from pwdlib import PasswordHash
 from sqlalchemy import Boolean, DateTime, Float, ForeignKey, String, Text, create_engine, select, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker, Session
+from sqlalchemy.exc import IntegrityError
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./life_os.db")
 if DATABASE_URL.startswith("postgres://"):
@@ -233,7 +234,10 @@ def validate_iso_date(value: Optional[str], field_name: str, required: bool = Fa
     if value is None and not required:
         return None
     try:
-        return date.fromisoformat(value).isoformat()
+        parsed = date.fromisoformat(value)
+        if parsed.isoformat() != value:
+            raise ValueError("Date must use YYYY-MM-DD")
+        return parsed.isoformat()
     except (TypeError, ValueError):
         raise HTTPException(422, f"{field_name} must be a valid date in YYYY-MM-DD format")
 
@@ -259,7 +263,11 @@ def register(data: RegisterIn, db: Session = Depends(get_db)):
         raise HTTPException(409, "Email already registered")
     user = User(email=email, name=name, password_hash=password_hash.hash(data.password))
     db.add(user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Email already registered")
     db.refresh(user)
     return {"id": user.id, "name": user.name, "email": user.email}
 
@@ -560,7 +568,8 @@ def create_plan(data: PlannerIn, user: User = Depends(get_current_user), db: Ses
         "finance": ["Write down your current monthly income and essential expenses", "Set a realistic savings target for the chosen period", "Track every expense for the next seven days", "Choose one expense to reduce or one income skill to improve", "Review your balance and adjust your budget"]
     }
     target = (datetime.now(timezone.utc).date() + timedelta(days=data.horizon_days)).isoformat()
-    goal = Goal(user_id=user.id, dimension=dimension, title=data.goal.strip(), description=f"Starter {data.horizon_days}-day plan. Review and adapt these actions to your circumstances.", target_date=target)
+    goal_title = clean_required(data.goal, "Goal", 200)
+    goal = Goal(user_id=user.id, dimension=dimension, title=goal_title, description=f"Starter {data.horizon_days}-day plan. Review and adapt these actions to your circumstances.", target_date=target)
     db.add(goal)
     db.flush()
     tasks = []
