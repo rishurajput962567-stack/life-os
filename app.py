@@ -215,6 +215,37 @@ input,textarea,[data-baseweb="select"]>div { border-radius:10px !important; }
   [data-testid="stSidebar"] .stRadio label { padding:.35rem 0; }
   .dimension:hover { transform:none; }
 }
+/* Consistent button styling, including disabled Streamlit controls. */
+.stApp [data-testid="stButton"] button,
+.stApp [data-testid="stFormSubmitButton"] button,
+.stApp div.stButton > button,
+.stApp div.stFormSubmitButton > button {
+  background:linear-gradient(115deg,#536dfe,#8a5cf6) !important;
+  color:#ffffff !important;
+  -webkit-text-fill-color:#ffffff !important;
+  border:1px solid #8297ff !important;
+  border-radius:12px !important;
+  font-weight:700 !important;
+  min-height:44px !important;
+  opacity:1 !important;
+  box-shadow:0 6px 18px rgba(65,86,190,.22) !important;
+}
+.stApp [data-testid="stButton"] button:disabled,
+.stApp [data-testid="stFormSubmitButton"] button:disabled,
+.stApp div.stButton > button:disabled {
+  background:linear-gradient(115deg,#293653,#202c46) !important;
+  color:#c5d0e7 !important;
+  -webkit-text-fill-color:#c5d0e7 !important;
+  border-color:#465879 !important;
+  box-shadow:none !important;
+  cursor:not-allowed !important;
+}
+.stApp [data-testid="stButton"] button:focus-visible,
+.stApp [data-testid="stFormSubmitButton"] button:focus-visible {
+  outline:3px solid #b5c4ff !important;
+  outline-offset:3px !important;
+}
+
 /* Restore reliable document scrolling across desktop and mobile. */
 html, body, [data-testid="stApp"], .stApp,
 [data-testid="stAppViewContainer"], [data-testid="stMain"],
