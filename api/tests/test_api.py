@@ -337,3 +337,53 @@ def test_billing_webhook_signature_and_idempotency(monkeypatch):
         assert db.scalar(__import__("sqlalchemy").select(BillingWebhookEvent).where(
             BillingWebhookEvent.event_id == event_id
         )) is not None
+
+
+def test_private_data_isolation_for_every_dimension_resource():
+    _, owner_headers = new_account()
+    _, other_headers = new_account()
+
+    goal = client.post("/goals", headers=owner_headers, json={
+        "dimension": "career", "title": "Owner-only goal"
+    }).json()
+    task = client.post("/tasks", headers=owner_headers, json={
+        "dimension": "career", "title": "Owner-only task", "goal_id": goal["id"]
+    }).json()
+    habit = client.post("/habits", headers=owner_headers, json={
+        "dimension": "body", "title": "Owner-only habit"
+    }).json()
+    checkin = client.post(f"/habits/{habit['id']}/checkins", headers=owner_headers, json={
+        "checkin_date": "2030-02-01", "done": True
+    })
+    assert checkin.status_code == 201
+
+    journal = client.post("/journal", headers=owner_headers, json={
+        "entry_date": "2030-02-01", "mood": "Good", "content": "Private reflection"
+    }).json()
+    transaction = client.post("/finance/transactions", headers=owner_headers, json={
+        "kind": "expense", "amount": 50, "category": "Private",
+        "transaction_date": "2030-02-01"
+    }).json()
+
+    assert client.get("/goals", headers=other_headers).json() == []
+    assert client.get("/tasks", headers=other_headers).json() == []
+    assert client.get("/habits", headers=other_headers).json() == []
+    assert client.get("/journal", headers=other_headers).json() == []
+    assert client.get("/finance/transactions", headers=other_headers).json() == []
+
+    assert client.patch(f"/tasks/{task['id']}", headers=other_headers, json={
+        "title": "Unauthorized"
+    }).status_code == 404
+    assert client.delete(f"/tasks/{task['id']}", headers=other_headers).status_code == 404
+    assert client.get(f"/habits/{habit['id']}/checkins", headers=other_headers).status_code == 404
+    assert client.post(f"/habits/{habit['id']}/checkins", headers=other_headers, json={
+        "checkin_date": "2030-02-02", "done": True
+    }).status_code == 404
+    assert client.patch(f"/journal/{journal['id']}", headers=other_headers, json={
+        "content": "Unauthorized"
+    }).status_code == 404
+    assert client.delete(f"/journal/{journal['id']}", headers=other_headers).status_code == 404
+    assert client.patch(f"/finance/transactions/{transaction['id']}", headers=other_headers, json={
+        "amount": 999
+    }).status_code == 404
+    assert client.delete(f"/finance/transactions/{transaction['id']}", headers=other_headers).status_code == 404
