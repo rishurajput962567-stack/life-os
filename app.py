@@ -653,7 +653,9 @@ elif page in dims and page != "Finance":
     habits = [h for h in (api("GET","/habits") or []) if h["dimension"] == dimension]
     c1,c2,c3 = st.columns(3)
     c1.metric("Goals",len(goals)); c2.metric("Tasks",len(tasks)); c3.metric("Habits",len(habits))
-    tab1,tab2,tab3 = st.tabs(["Goals","Tasks","Habits"])
+    tab_names = ["Goals", "Tasks", "Habits"] + (["Journal & mood"] if page == "Mind" else [])
+    tabs = st.tabs(tab_names)
+    tab1, tab2, tab3 = tabs[:3]
     with tab1:
         with st.form(f"{dimension}_goal"):
             title=st.text_input("Goal")
@@ -757,6 +759,55 @@ elif page in dims and page != "Finance":
                 if result is not None:
                     st.session_state["flash_message"] = "Habit deleted."
                     st.rerun()
+    if page == "Mind":
+        with tabs[3]:
+            st.caption("A private space to record your mood and reflect on your mental wellbeing.")
+            with st.form("mind_journal_form"):
+                mind_mood = st.select_slider("How are you feeling today?", options=["Low", "Okay", "Good", "Great"], value="Good")
+                mind_reflection = st.text_area("What's on your mind?", placeholder="Write a private reflection...")
+                if st.form_submit_button("Save mood & reflection") and mind_reflection.strip():
+                    saved = api("POST", "/journal", {
+                        "entry_date": str(date.today()),
+                        "mood": mind_mood,
+                        "content": mind_reflection.strip(),
+                    })
+                    if saved is not None:
+                        st.session_state["flash_message"] = "Your mood and reflection were saved privately."
+                        st.rerun()
+            mind_entries = api("GET", "/journal") or []
+            st.subheader("Recent reflections")
+            if not mind_entries:
+                st.info("Your journal is empty. Add your first mood check-in above.")
+            for entry in mind_entries[:10]:
+                with st.expander(f'{entry["entry_date"]} · {entry.get("mood") or "Reflection"}'):
+                    with st.form(f'mind_journal_edit_{entry["id"]}'):
+                        updated_mood = st.select_slider(
+                            "Mood",
+                            options=["Low", "Okay", "Good", "Great"],
+                            value=entry.get("mood") if entry.get("mood") in ["Low", "Okay", "Good", "Great"] else "Okay",
+                            key=f'mind_mood_{entry["id"]}',
+                        )
+                        updated_reflection = st.text_area(
+                            "Reflection",
+                            value=entry["content"],
+                            key=f'mind_reflection_{entry["id"]}',
+                        )
+                        if st.form_submit_button("Save changes"):
+                            if updated_reflection.strip():
+                                saved = api("PATCH", f'/journal/{entry["id"]}', {
+                                    "mood": updated_mood,
+                                    "content": updated_reflection.strip(),
+                                })
+                                if saved is not None:
+                                    st.session_state["flash_message"] = "Journal entry updated."
+                                    st.rerun()
+                            else:
+                                st.warning("Reflection cannot be empty.")
+                    if st.button("Delete entry", key=f'mind_journal_delete_{entry["id"]}'):
+                        deleted = api("DELETE", f'/journal/{entry["id"]}')
+                        if deleted is not None:
+                            st.session_state["flash_message"] = "Journal entry deleted."
+                            st.rerun()
 
 elif page == "Finance":
     st.header("💎 Finance")
