@@ -180,6 +180,16 @@ def test_account_deletion_removes_user_data_and_invalidates_session():
         "transaction_date": "2030-01-02"
     })
     assert transaction.status_code == 201, transaction.text
+    assert client.post("/body/workouts", headers=headers, json={
+        "workout_date": "2030-01-02", "exercise": "Squat", "sets": 3
+    }).status_code == 201
+    assert client.post("/career/skills", headers=headers, json={"name": "Python"}).status_code == 201
+    assert client.post("/finance/budgets", headers=headers, json={
+        "month": "2030-01", "category": "Food", "limit_amount": 3000
+    }).status_code == 201
+    assert client.post("/finance/savings", headers=headers, json={
+        "title": "Emergency fund", "target_amount": 10000
+    }).status_code == 201
 
     deleted = client.delete("/account", headers=headers)
     assert deleted.status_code == 200, deleted.text
