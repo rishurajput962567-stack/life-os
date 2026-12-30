@@ -132,3 +132,67 @@ def test_private_routes_require_authentication():
     assert client.get("/dashboard").status_code == 401
     assert client.get("/account/export").status_code == 401
     assert client.delete("/account").status_code == 401
+
+
+
+def test_user_data_isolation_and_logout():
+    _, owner_headers = new_account()
+    _, other_headers = new_account()
+
+    goal = client.post("/goals", headers=owner_headers, json={
+        "dimension": "mind", "title": "Private goal"
+    })
+    assert goal.status_code == 201, goal.text
+    goal_id = goal.json()["id"]
+
+    assert client.get("/goals", headers=owner_headers).json()[0]["title"] == "Private goal"
+    assert client.get("/goals", headers=other_headers).json() == []
+    assert client.patch(f"/goals/{goal_id}", headers=other_headers, json={
+        "title": "Unauthorized edit"
+    }).status_code == 404
+    assert client.delete(f"/goals/{goal_id}", headers=other_headers).status_code == 404
+
+    token = owner_headers["Authorization"].split(" ", 1)[1]
+    assert client.post("/auth/logout", headers=owner_headers).status_code == 200
+    assert client.get("/me", headers=owner_headers).status_code == 401
+    assert token
+
+
+def test_invalid_values_are_rejected_across_dimensions():
+    _, headers = new_account()
+
+    assert client.post("/goals", headers=headers, json={
+        "dimension": "other", "title": "Invalid dimension"
+    }).status_code == 422
+
+    assert client.post("/habits", headers=headers, json={
+        "dimension": "body", "title": "Sleep", "frequency": "monthly"
+    }).status_code == 422
+
+    assert client.post("/journal", headers=headers, json={
+        "entry_date": "2030-01-01", "mood": "Amazing", "content": "Test"
+    }).status_code == 422
+
+    assert client.post("/finance/transactions", headers=headers, json={
+        "kind": "transfer", "amount": 100, "category": "Test",
+        "transaction_date": "2030-01-01"
+    }).status_code == 422
+
+    assert client.post("/finance/transactions", headers=headers, json={
+        "kind": "expense", "amount": -10, "category": "Test",
+        "transaction_date": "2030-01-01"
+    }).status_code == 422
+
+
+def test_planner_creates_dimension_consistent_goal_and_actions():
+    _, headers = new_account()
+    response = client.post("/planner/plan", headers=headers, json={
+        "dimension": "career", "goal": "Become a better Python developer", "horizon_days": 30
+    })
+    assert response.status_code == 201, response.text
+    result = response.json()
+    assert result["goal"]["dimension"] == "career"
+    assert len(result["tasks"]) == 5
+    tasks = client.get("/tasks", headers=headers, params={"dimension": "career"}).json()
+    assert len(tasks) == 5
+    assert all(task["goal_id"] == result["goal"]["id"] for task in tasks)
