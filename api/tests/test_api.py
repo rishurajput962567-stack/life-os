@@ -432,6 +432,65 @@ def test_body_workout_log_lifecycle_validation_and_privacy():
     assert client.get("/body/workouts", headers=owner_headers).json() == []
 
 
+
+def test_career_skills_and_finance_budget_savings_lifecycle_privacy():
+    _, owner_headers = new_account()
+    _, other_headers = new_account()
+
+    skill = client.post("/career/skills", headers=owner_headers, json={
+        "name": "Python", "category": "Technical", "level": 2,
+        "target_level": 5, "weekly_hours": 4
+    })
+    assert skill.status_code == 201, skill.text
+    skill_id = skill.json()["id"]
+    assert client.get("/career/skills", headers=owner_headers).json()[0]["name"] == "Python"
+    assert client.get("/career/skills", headers=other_headers).json() == []
+    updated_skill = client.patch(f"/career/skills/{skill_id}", headers=owner_headers, json={"level": 3})
+    assert updated_skill.status_code == 200 and updated_skill.json()["level"] == 3
+    assert client.patch(f"/career/skills/{skill_id}", headers=other_headers, json={"level": 5}).status_code == 404
+
+    budget = client.post("/finance/budgets", headers=owner_headers, json={
+        "month": "2030-05", "category": "Food", "limit_amount": 5000
+    })
+    assert budget.status_code == 201, budget.text
+    budget_id = budget.json()["id"]
+    # Saving the same month/category updates the existing budget, not duplicates it.
+    repeated = client.post("/finance/budgets", headers=owner_headers, json={
+        "month": "2030-05", "category": "Food", "limit_amount": 6000
+    })
+    assert repeated.status_code == 201 and repeated.json()["id"] == budget_id
+    assert client.get("/finance/budgets", headers=owner_headers, params={"month": "2030-05"}).json()[0]["limit_amount"] == 6000
+    assert client.get("/finance/budgets", headers=other_headers).json() == []
+
+    tx = client.post("/finance/transactions", headers=owner_headers, json={
+        "kind": "expense", "amount": 1250, "category": "Food", "transaction_date": "2030-05-02"
+    })
+    assert tx.status_code == 201
+    analytics = client.get("/finance/analytics", headers=owner_headers, params={"month": "2030-05"})
+    assert analytics.status_code == 200
+    assert analytics.json()["categories"][0]["spent"] == 1250
+    assert analytics.json()["categories"][0]["remaining"] == 4750
+    assert client.get("/finance/analytics", headers=other_headers, params={"month": "2030-05"}).json()["expenses"] == 0
+
+    savings = client.post("/finance/savings", headers=owner_headers, json={
+        "title": "Emergency fund", "target_amount": 10000, "saved_amount": 1000
+    })
+    assert savings.status_code == 201, savings.text
+    savings_id = savings.json()["id"]
+    assert client.patch(f"/finance/savings/{savings_id}", headers=owner_headers, json={
+        "saved_amount": 2500
+    }).json()["saved_amount"] == 2500
+    assert client.get("/finance/savings", headers=other_headers).json() == []
+    assert client.patch(f"/finance/savings/{savings_id}", headers=other_headers, json={
+        "saved_amount": 9000
+    }).status_code == 404
+    assert client.delete(f"/finance/budgets/{budget_id}", headers=other_headers).status_code == 404
+
+    assert client.delete(f"/career/skills/{skill_id}", headers=owner_headers).status_code == 200
+    assert client.delete(f"/finance/budgets/{budget_id}", headers=owner_headers).status_code == 200
+    assert client.delete(f"/finance/savings/{savings_id}", headers=owner_headers).status_code == 200
+
+
 def test_saved_data_survives_a_fresh_login_session():
     email, headers = new_account()
 
