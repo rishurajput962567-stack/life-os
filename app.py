@@ -653,7 +653,7 @@ elif page in dims and page != "Finance":
     habits = [h for h in (api("GET","/habits") or []) if h["dimension"] == dimension]
     c1,c2,c3 = st.columns(3)
     c1.metric("Goals",len(goals)); c2.metric("Tasks",len(tasks)); c3.metric("Habits",len(habits))
-    tab_names = ["Goals", "Tasks", "Habits"] + (["Journal & mood"] if page == "Mind" else [])
+    tab_names = ["Goals", "Tasks", "Habits"] + (["Journal & mood"] if page == "Mind" else ["Workout log"] if page == "Body" else [])
     tabs = st.tabs(tab_names)
     tab1, tab2, tab3 = tabs[:3]
     with tab1:
@@ -759,6 +759,58 @@ elif page in dims and page != "Finance":
                 if result is not None:
                     st.session_state["flash_message"] = "Habit deleted."
                     st.rerun()
+    if page == "Body":
+        with tabs[3]:
+            st.caption("Log strength and cardio sessions. Your workout history is private to your account.")
+            with st.form("body_workout_form"):
+                workout_exercise = st.text_input("Exercise", placeholder="Squats, bench press, running...")
+                workout_date = st.date_input("Workout date", value=date.today())
+                wc1, wc2 = st.columns(2)
+                workout_sets = wc1.number_input("Sets (optional)", min_value=0, max_value=100, value=0, step=1)
+                workout_reps = wc2.number_input("Reps (optional)", min_value=0, max_value=1000, value=0, step=1)
+                wc3, wc4 = st.columns(2)
+                workout_weight = wc3.number_input("Weight in kg (optional)", min_value=0.0, max_value=2000.0, value=0.0, step=2.5)
+                workout_duration = wc4.number_input("Duration in minutes (optional)", min_value=0, max_value=1440, value=0, step=5)
+                workout_notes = st.text_area("Notes (optional)", placeholder="How did the session feel?")
+                if st.form_submit_button("Save workout") and workout_exercise.strip():
+                    saved = api("POST", "/body/workouts", {
+                        "workout_date": str(workout_date),
+                        "exercise": workout_exercise.strip(),
+                        "sets": int(workout_sets) or None,
+                        "reps": int(workout_reps) or None,
+                        "weight_kg": float(workout_weight) or None,
+                        "duration_minutes": int(workout_duration) or None,
+                        "notes": workout_notes.strip() or None,
+                    })
+                    if saved is not None:
+                        st.session_state["flash_message"] = "Workout saved to your private log."
+                        st.rerun()
+            workout_logs = api("GET", "/body/workouts") or []
+            st.subheader("Workout history")
+            if not workout_logs:
+                st.info("No workouts logged yet. Save your first session above.")
+            else:
+                total_sessions = len({item["workout_date"] for item in workout_logs})
+                st.metric("Logged sessions", total_sessions)
+                for workout in workout_logs[:30]:
+                    summary = f'{workout["exercise"]} · {workout["workout_date"]}'
+                    with st.expander(summary):
+                        details = []
+                        if workout.get("sets") is not None and workout.get("reps") is not None:
+                            details.append(f'{workout["sets"]} sets × {workout["reps"]} reps')
+                        if workout.get("weight_kg") is not None:
+                            details.append(f'{workout["weight_kg"]:g} kg')
+                        if workout.get("duration_minutes") is not None:
+                            details.append(f'{workout["duration_minutes"]} min')
+                        st.write(" · ".join(details) if details else "No set, rep or duration details recorded.")
+                        if workout.get("notes"):
+                            st.caption(workout["notes"])
+                        if st.button("Delete workout", key=f'body_workout_delete_{workout["id"]}'):
+                            deleted = api("DELETE", f'/body/workouts/{workout["id"]}')
+                            if deleted is not None:
+                                st.session_state["flash_message"] = "Workout deleted."
+                                st.rerun()
+
     if page == "Mind":
         with tabs[3]:
             st.caption("A private space to record your mood and reflect on your mental wellbeing.")
