@@ -389,6 +389,49 @@ def test_private_data_isolation_for_every_dimension_resource():
     assert client.delete(f"/finance/transactions/{transaction['id']}", headers=other_headers).status_code == 404
 
 
+
+def test_body_workout_log_lifecycle_validation_and_privacy():
+    _, owner_headers = new_account()
+    _, other_headers = new_account()
+
+    created = client.post("/body/workouts", headers=owner_headers, json={
+        "workout_date": "2030-04-01",
+        "exercise": "Bench press",
+        "sets": 3,
+        "reps": 10,
+        "weight_kg": 40,
+        "duration_minutes": 25,
+        "notes": "Controlled reps",
+    })
+    assert created.status_code == 201, created.text
+    workout_id = created.json()["id"]
+    assert client.get("/body/workouts", headers=owner_headers).json()[0]["exercise"] == "Bench press"
+    assert client.get("/body/workouts", headers=other_headers).json() == []
+
+    updated = client.patch(f"/body/workouts/{workout_id}", headers=owner_headers, json={
+        "exercise": "Incline bench press", "weight_kg": 35
+    })
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["exercise"] == "Incline bench press"
+    assert client.patch(f"/body/workouts/{workout_id}", headers=other_headers, json={
+        "exercise": "Not yours"
+    }).status_code == 404
+    assert client.delete(f"/body/workouts/{workout_id}", headers=other_headers).status_code == 404
+
+    assert client.post("/body/workouts", headers=owner_headers, json={
+        "workout_date": "2030-4-1", "exercise": "Bad date"
+    }).status_code == 422
+    assert client.post("/body/workouts", headers=owner_headers, json={
+        "workout_date": "2030-04-01", "exercise": "   "
+    }).status_code == 422
+    assert client.post("/body/workouts", headers=owner_headers, json={
+        "workout_date": "2030-04-01", "exercise": "Squat", "sets": 0
+    }).status_code == 422
+
+    assert client.delete(f"/body/workouts/{workout_id}", headers=owner_headers).status_code == 200
+    assert client.get("/body/workouts", headers=owner_headers).json() == []
+
+
 def test_saved_data_survives_a_fresh_login_session():
     email, headers = new_account()
 
