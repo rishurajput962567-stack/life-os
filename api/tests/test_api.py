@@ -16,7 +16,7 @@ client = TestClient(app)
 
 
 def new_account():
-    email = f"qa-{uuid.uuid4().hex}@example.test"
+    email = f"qa-{uuid.uuid4().hex}@example.com"
     response = client.post("/auth/register", json={
         "name": "LIFE OS QA",
         "email": email,
