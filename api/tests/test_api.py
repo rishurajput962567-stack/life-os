@@ -627,3 +627,17 @@ def test_login_rejects_wrong_password_and_expired_session():
 
     expired = client.get("/me", headers=headers)
     assert expired.status_code == 401
+
+
+
+def test_security_headers_are_present_on_api_responses():
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+    assert response.headers["permissions-policy"] == "camera=(), microphone=(), geolocation=()"
+    assert response.headers["strict-transport-security"] == "max-age=31536000; includeSubDomains"
+    assert response.headers["x-permitted-cross-domain-policies"] == "none"
+    assert response.headers["cross-origin-opener-policy"] == "same-origin"
+    assert response.headers["cache-control"] == "no-store"
