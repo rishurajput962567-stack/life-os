@@ -376,6 +376,7 @@ if not st.session_state.token:
                     st.session_state.user = result["user"]
                     st.rerun()
     st.caption("Your password is protected with Argon2 hashing. Use a unique password.")
+    st.markdown("[Privacy notice](https://github.com/rishurajput962567-stack/life-os/blob/main/PRIVACY.md) · [Support](https://github.com/rishurajput962567-stack/life-os/issues)")
     st.divider()
     pricing_page()
     st.stop()
@@ -383,6 +384,7 @@ if not st.session_state.token:
 with st.sidebar:
     st.markdown("## ✦ LIFE OS")
     st.caption(f"Welcome, {st.session_state.user.get('name','Builder')}")
+    st.markdown("[Privacy & support](https://github.com/rishurajput962567-stack/life-os/blob/main/PRIVACY.md)")
     page = st.radio("Workspace", ["Overview", "Mind", "Body", "Career", "Finance", "Goal Planner", "Weekly Review", "Pricing", "Account"])
     if st.button("Log out", use_container_width=True):
         result = api("POST", "/auth/logout")
