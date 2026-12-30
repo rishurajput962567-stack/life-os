@@ -895,11 +895,30 @@ elif page == "Account":
     st.divider()
     st.subheader("Delete account")
     st.warning("This permanently deletes your LIFE OS account and all goals, tasks, habits, journal entries and finance records. This cannot be undone.")
-    confirmation = st.text_input("Type DELETE to confirm")
-    if st.button("Permanently delete my account", type="primary", disabled=confirmation != "DELETE"):
-        result = api("DELETE", "/account")
-        if result and result.get("deleted"):
-            st.session_state.token = None
-            st.session_state.user = None
-            st.session_state["flash_message"] = "Your LIFE OS account and associated data were deleted."
-            st.rerun()
+    # Keep the destructive confirmation and submit action inside one form.
+    # Streamlit forms avoid rerunning the whole page on every keystroke, which
+    # previously left the disabled button stuck and Enter could change sidebar state.
+    with st.form("delete_account_confirmation", clear_on_submit=False):
+        confirmation = st.text_input(
+            "Type DELETE to confirm",
+            placeholder="Type DELETE exactly",
+            help="This confirmation is case-sensitive.",
+            key="delete_account_confirmation_text",
+        )
+        delete_submitted = st.form_submit_button(
+            "Permanently delete my account",
+            type="primary",
+            disabled=confirmation.strip() != "DELETE",
+            use_container_width=True,
+        )
+    if delete_submitted:
+        if confirmation.strip() != "DELETE":
+            st.error('Please type DELETE exactly to confirm account deletion.')
+        else:
+            result = api("DELETE", "/account")
+            if result and result.get("deleted"):
+                st.session_state.token = None
+                st.session_state.user = None
+                st.session_state.pop("delete_account_confirmation_text", None)
+                st.session_state["flash_message"] = "Your LIFE OS account and associated data were deleted."
+                st.rerun()
