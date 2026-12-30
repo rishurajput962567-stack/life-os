@@ -1,5 +1,10 @@
 import os
 import uuid
+import sys
+from pathlib import Path
+
+# Make the API module importable regardless of pytest's chosen import root.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 # Keep the test database isolated from any developer or production database.
 os.environ["DATABASE_URL"] = "sqlite:///./life_os_test.sqlite"
