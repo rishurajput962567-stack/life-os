@@ -673,3 +673,18 @@ def test_financial_and_fitness_numeric_inputs_reject_non_finite_values():
         response = client.post(path, headers=headers, json=payload)
         assert response.status_code == 422, (path, response.text)
 
+    transaction = client.post("/finance/transactions", headers=headers, json={
+        "kind": "expense", "amount": 100, "category": "Food",
+        "transaction_date": "2030-06-01"
+    })
+    assert transaction.status_code == 201, transaction.text
+    transaction_id = transaction.json()["id"]
+    invalid_update = client.patch(
+        f"/finance/transactions/{transaction_id}",
+        headers=headers,
+        json={"amount": "Infinity"},
+    )
+    assert invalid_update.status_code == 422, invalid_update.text
+    unchanged = client.get("/finance/transactions", headers=headers)
+    assert unchanged.json()[0]["amount"] == 100
+
