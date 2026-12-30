@@ -2,7 +2,7 @@
 
 ## Positioning (truthful current product)
 
-**One AI. Your Entire Life.** is the long-term vision, not a claim that the current planner uses a live AI model.
+**One workspace. Your entire life.** is the current beta promise. The live-AI planner is a future direction, not a current feature.
 
 LIFE OS is a personal life dashboard for students and early-career builders. It brings four areas into one workspace:
 - **Mind:** goals, habits and private journal reflections.
