@@ -665,7 +665,15 @@ def test_financial_and_fitness_numeric_inputs_reject_non_finite_values():
         }),
     ]
 
+    import json
+
     for path, payload in invalid_requests:
-        response = client.post(path, headers=headers, json=payload)
+        # Send non-standard JSON numeric tokens as raw bytes: httpx's json=
+        # encoder correctly refuses NaN/Infinity before the API can validate them.
+        response = client.post(
+            path,
+            headers={**headers, "content-type": "application/json"},
+            content=json.dumps(payload, allow_nan=True).encode("utf-8"),
+        )
         assert response.status_code == 422, (path, response.text)
 
