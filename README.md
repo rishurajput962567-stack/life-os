@@ -33,6 +33,9 @@ Core API:
 
 Personal-data routes require a bearer token. Passwords are hashed with Argon2. Session tokens are random, stored as SHA-256 hashes and expire after 30 days. Queries are scoped to the authenticated user.
 
+## API regression tests
+From the repository root, run `cd api && pip install -r requirements-dev.txt && pytest -q`. GitHub Actions runs the same suite on API changes. Tests use an isolated SQLite database and do not connect to production.
+
 ## Local setup
 ```bash
 python3 -m venv .venv
@@ -49,4 +52,4 @@ uvicorn main:app --reload
 ```
 
 ## Important limitations before a public SaaS launch
-The current planner uses fixed starter templates, not a connected AI model. The interface is 3D-inspired rather than a full WebGL 3D world. Finance is a manual tracker, not connected to banks or payment providers. Email verification and password reset still need a verified email-delivery provider. Formal database migrations, automated test coverage, monitored backups and an independent security review are still required before a broad public launch. The planner remains template-based until an AI provider and secured API key are configured. Notifications require an external provider. Razorpay subscription checkout, signature verification, cancellation and signed webhook handling are implemented, but paid checkout remains disabled until `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PLAN_ID_STARTER`, `RAZORPAY_PLAN_ID_PRO`, and `RAZORPAY_PLAN_ID_PREMIUM` are configured on the API service. Create the monthly plans in Razorpay test mode first; test webhook signatures and subscription activation before enabling live keys. Do not enter bank credentials or highly sensitive personal/medical information.
+The current planner uses fixed starter templates, not a connected AI model. The interface is 3D-inspired rather than a full WebGL 3D world. Finance is a manual tracker, not connected to banks or payment providers. Email verification and password reset still need a verified email-delivery provider. Formal database migrations, monitored backups and an independent security review are still required before a broad public launch. An isolated API regression suite now runs in GitHub Actions for pushes and pull requests affecting the API. The planner remains template-based until an AI provider and secured API key are configured. Notifications require an external provider. Razorpay subscription checkout, signature verification, cancellation and signed webhook handling are implemented, but paid checkout remains disabled until `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PLAN_ID_STARTER`, `RAZORPAY_PLAN_ID_PRO`, and `RAZORPAY_PLAN_ID_PREMIUM` are configured on the API service. Create the monthly plans in Razorpay test mode first; test webhook signatures and subscription activation before enabling live keys. Do not enter bank credentials or highly sensitive personal/medical information.
