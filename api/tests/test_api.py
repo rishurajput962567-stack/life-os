@@ -10,8 +10,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ["DATABASE_URL"] = "sqlite:///./life_os_test.sqlite"
 
 from fastapi.testclient import TestClient
-from main import app
+from main import app, Base, engine
 
+# Tests own their isolated SQLite schema; production schema changes use Alembic.
+Base.metadata.create_all(bind=engine)
 client = TestClient(app)
 
 
