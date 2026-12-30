@@ -603,3 +603,27 @@ def test_habit_checkin_and_journal_reject_invalid_dates():
         "entry_date": "2030-02-30", "mood": "Good", "content": "Invalid date"
     })
     assert invalid_journal.status_code == 422
+
+def test_login_rejects_wrong_password_and_expired_session():
+    from datetime import datetime, timedelta, timezone
+    from main import SessionToken, SessionLocal, User
+    from sqlalchemy import select
+
+    email, headers = new_account()
+    wrong_password = client.post("/auth/login", json={
+        "email": email, "password": "DefinitelyWrongPassword!123"
+    })
+    assert wrong_password.status_code == 401
+
+    with SessionLocal() as db:
+        user = db.scalar(select(User).where(User.email == email))
+        token = headers["Authorization"].split(" ", 1)[1]
+        session = db.scalar(select(SessionToken).where(
+            SessionToken.token_hash == __import__("main").digest(token)
+        ))
+        assert session is not None
+        session.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+        db.commit()
+
+    expired = client.get("/me", headers=headers)
+    assert expired.status_code == 401
