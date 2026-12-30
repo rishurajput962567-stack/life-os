@@ -246,6 +246,7 @@ def test_billing_checkout_disabled_and_signature_verification(monkeypatch):
 def test_billing_webhook_signature_and_idempotency(monkeypatch):
     import hashlib
     import hmac
+    import json
 
     from main import BillingSubscription, BillingWebhookEvent, SessionLocal, User
     _, headers = new_account()
