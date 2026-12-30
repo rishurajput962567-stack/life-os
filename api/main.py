@@ -629,7 +629,7 @@ class JournalUpdate(BaseModel):
 
 class TransactionUpdate(BaseModel):
     kind: Optional[str] = None
-    amount: Optional[float] = Field(default=None, gt=0, le=1000000000000)
+    amount: Optional[float] = Field(default=None, gt=0, le=1000000000000, allow_inf_nan=False)
     category: Optional[str] = Field(default=None, min_length=1, max_length=80)
     note: Optional[str] = Field(default=None, max_length=200)
     transaction_date: Optional[str] = None
