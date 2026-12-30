@@ -230,7 +230,8 @@ class RegisterIn(BaseModel):
 
 class LoginIn(BaseModel):
     email: EmailStr
-    password: str
+    # Bound password size before Argon2 verification to limit abusive CPU/memory work.
+    password: str = Field(min_length=1, max_length=128)
 
 class GoalIn(BaseModel):
     dimension: str
