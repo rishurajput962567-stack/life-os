@@ -151,6 +151,21 @@ def test_account_deletion_removes_user_data_and_invalidates_session():
         "dimension": "body", "title": "Delete child habit"
     })
     assert habit.status_code == 201, habit.text
+    habit_id = habit.json()["id"]
+    checkin = client.post(f"/habits/{habit_id}/checkins", headers=headers, json={
+        "checkin_date": "2030-01-02", "done": True
+    })
+    assert checkin.status_code == 201, checkin.text
+
+    journal = client.post("/journal", headers=headers, json={
+        "entry_date": "2030-01-02", "mood": "Good", "content": "Delete this private entry"
+    })
+    assert journal.status_code == 201, journal.text
+    transaction = client.post("/finance/transactions", headers=headers, json={
+        "kind": "expense", "amount": 250, "category": "QA", "note": "Delete this transaction",
+        "transaction_date": "2030-01-02"
+    })
+    assert transaction.status_code == 201, transaction.text
 
     deleted = client.delete("/account", headers=headers)
     assert deleted.status_code == 200, deleted.text
