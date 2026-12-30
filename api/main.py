@@ -309,8 +309,12 @@ def delete_goal(goal_id: int, user: User = Depends(get_current_user), db: Sessio
 @app.post("/tasks", status_code=201)
 def create_task(data: TaskIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     dimension = validate_dimension(data.dimension)
-    if data.goal_id and not db.scalar(select(Goal).where(Goal.id == data.goal_id, Goal.user_id == user.id)):
-        raise HTTPException(404, "Goal not found")
+    if data.goal_id:
+        linked_goal = db.scalar(select(Goal).where(Goal.id == data.goal_id, Goal.user_id == user.id))
+        if not linked_goal:
+            raise HTTPException(404, "Goal not found")
+        if linked_goal.dimension != dimension:
+            raise HTTPException(422, "Task and linked goal must belong to the same life dimension")
     if data.priority not in {"low", "medium", "high"}: raise HTTPException(422, "priority must be low, medium or high")
     item = Task(user_id=user.id, dimension=dimension, title=clean_required(data.title, "Task title", 200), goal_id=data.goal_id, due_date=validate_iso_date(data.due_date, "due_date"), priority=data.priority, done=data.done)
     db.add(item); db.commit(); db.refresh(item)
@@ -447,8 +451,11 @@ def update_task(task_id: int, data: TaskUpdate, user: User = Depends(get_current
     if not item: raise HTTPException(404, "Task not found")
     changes = data.model_dump(exclude_unset=True)
     if "goal_id" in changes and changes["goal_id"] is not None:
-        if not db.scalar(select(Goal).where(Goal.id == changes["goal_id"], Goal.user_id == user.id)):
+        linked_goal = db.scalar(select(Goal).where(Goal.id == changes["goal_id"], Goal.user_id == user.id))
+        if not linked_goal:
             raise HTTPException(404, "Goal not found")
+        if linked_goal.dimension != item.dimension:
+            raise HTTPException(422, "Task and linked goal must belong to the same life dimension")
     if changes.get("priority") is not None and changes["priority"] not in {"low", "medium", "high"}:
         raise HTTPException(422, "priority must be low, medium or high")
     if changes.get("title") is not None: changes["title"] = clean_required(changes["title"], "Task title", 200)
