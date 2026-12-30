@@ -729,3 +729,43 @@ def test_login_rejects_empty_and_oversized_passwords_before_hash_verification():
         "email": email, "password": "TestPassword!234"
     })
     assert valid_password.status_code == 200, valid_password.text
+
+
+def test_account_export_does_not_leak_other_users_body_career_or_finance_records():
+    owner_email, owner_headers = new_account()
+    _, other_headers = new_account()
+
+    workout = client.post("/body/workouts", headers=owner_headers, json={
+        "workout_date": "2030-07-01", "exercise": "Private workout", "sets": 3
+    })
+    skill = client.post("/career/skills", headers=owner_headers, json={
+        "name": "Private skill", "level": 2, "weekly_hours": 4
+    })
+    budget = client.post("/finance/budgets", headers=owner_headers, json={
+        "month": "2030-07", "category": "Private budget", "limit_amount": 2500
+    })
+    savings = client.post("/finance/savings", headers=owner_headers, json={
+        "title": "Private savings goal", "target_amount": 10000, "saved_amount": 500
+    })
+
+    assert workout.status_code == 201, workout.text
+    assert skill.status_code == 201, skill.text
+    assert budget.status_code == 201, budget.text
+    assert savings.status_code == 201, savings.text
+
+    owner_export_response = client.get("/account/export", headers=owner_headers)
+    assert owner_export_response.status_code == 200, owner_export_response.text
+    owner_export = owner_export_response.json()
+    assert owner_export["profile"]["email"] == owner_email
+    assert len(owner_export["workouts"]) == 1
+    assert len(owner_export["career_skills"]) == 1
+    assert len(owner_export["monthly_budgets"]) == 1
+    assert len(owner_export["savings_goals"]) == 1
+
+    other_export_response = client.get("/account/export", headers=other_headers)
+    assert other_export_response.status_code == 200, other_export_response.text
+    other_export = other_export_response.json()
+    assert other_export["workouts"] == []
+    assert other_export["career_skills"] == []
+    assert other_export["monthly_budgets"] == []
+    assert other_export["savings_goals"] == []
