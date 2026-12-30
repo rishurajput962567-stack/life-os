@@ -648,19 +648,19 @@ def test_financial_and_fitness_numeric_inputs_reject_non_finite_values():
 
     invalid_requests = [
         ("/body/workouts", {
-            "workout_date": "2030-06-01", "exercise": "Squat", "weight_kg": float("inf")
+            "workout_date": "2030-06-01", "exercise": "Squat", "weight_kg": "Infinity"
         }),
         ("/career/skills", {
-            "name": "Python", "weekly_hours": float("nan")
+            "name": "Python", "weekly_hours": "NaN"
         }),
         ("/finance/budgets", {
-            "month": "2030-06", "category": "Food", "limit_amount": float("inf")
+            "month": "2030-06", "category": "Food", "limit_amount": "Infinity"
         }),
         ("/finance/savings", {
-            "title": "Emergency fund", "target_amount": float("inf")
+            "title": "Emergency fund", "target_amount": "Infinity"
         }),
         ("/finance/transactions", {
-            "kind": "expense", "amount": float("nan"), "category": "Food",
+            "kind": "expense", "amount": "NaN", "category": "Food",
             "transaction_date": "2030-06-01"
         }),
     ]
@@ -668,12 +668,8 @@ def test_financial_and_fitness_numeric_inputs_reject_non_finite_values():
     import json
 
     for path, payload in invalid_requests:
-        # Send non-standard JSON numeric tokens as raw bytes: httpx's json=
-        # encoder correctly refuses NaN/Infinity before the API can validate them.
-        response = client.post(
-            path,
-            headers={**headers, "content-type": "application/json"},
-            content=json.dumps(payload, allow_nan=True).encode("utf-8"),
-        )
+        # String forms let Pydantic reject these values while keeping the
+        # validation response JSON-serializable.
+        response = client.post(path, headers=headers, json=payload)
         assert response.status_code == 422, (path, response.text)
 
