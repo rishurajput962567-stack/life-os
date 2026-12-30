@@ -108,8 +108,18 @@ def test_goal_task_habit_journal_finance_lifecycle():
     assert client.get("/weekly-review", headers=headers).status_code == 200
     exported = client.get("/account/export", headers=headers)
     assert exported.status_code == 200
-    assert len(exported.json()["goals"]) == 1
-    assert len(exported.json()["tasks"]) == 1
+    export_data = exported.json()
+    assert len(export_data["goals"]) == 1
+    assert len(export_data["tasks"]) == 1
+    assert export_data["profile"]["email"] == _
+    assert export_data["journal_entries"][0]["content"] == "Updated reflection."
+    assert export_data["transactions"][0]["amount"] == 1200
+    assert export_data["habit_checkins"][0]["done"] is True
+    # Exports must contain user data, never credentials or reusable session tokens.
+    assert "password" not in export_data
+    assert "password_hash" not in export_data
+    assert "access_token" not in export_data
+    assert "session_tokens" not in export_data
 
     workout = client.post("/body/workouts", headers=headers, json={
         "workout_date": "2030-01-02", "exercise": "Deadlift", "sets": 3, "reps": 5, "weight_kg": 60
