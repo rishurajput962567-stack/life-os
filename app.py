@@ -479,7 +479,12 @@ def pricing_page():
                     st.success("Your subscription has been cancelled.")
                     st.rerun()
         if st.button("Refresh subscription status", key="refresh_billing_status"):
-            st.rerun()
+            # The current subscription was fetched at the top of this render.
+            # Give the user immediate confirmation instead of silently rerunning.
+            st.success(
+                f'Subscription status checked: {current.get("status", "free")}. '
+                'Your plan details above are up to date.'
+            )
     available = api("GET", "/billing/plans") or []
     plan_status = {item["code"]: item for item in available}
     plans = [
