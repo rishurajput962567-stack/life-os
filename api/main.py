@@ -822,6 +822,10 @@ def export_account_data(user: User = Depends(get_current_user), db: Session = De
     checkins = db.scalars(select(HabitCheckin).where(HabitCheckin.user_id == user.id).order_by(HabitCheckin.checkin_date)).all()
     journal = db.scalars(select(JournalEntry).where(JournalEntry.user_id == user.id).order_by(JournalEntry.entry_date)).all()
     transactions = db.scalars(select(Transaction).where(Transaction.user_id == user.id).order_by(Transaction.transaction_date)).all()
+    workouts = db.scalars(select(WorkoutLog).where(WorkoutLog.user_id == user.id).order_by(WorkoutLog.workout_date)).all()
+    skills = db.scalars(select(CareerSkill).where(CareerSkill.user_id == user.id).order_by(CareerSkill.id)).all()
+    budgets = db.scalars(select(MonthlyBudget).where(MonthlyBudget.user_id == user.id).order_by(MonthlyBudget.month)).all()
+    savings = db.scalars(select(SavingsGoal).where(SavingsGoal.user_id == user.id).order_by(SavingsGoal.id)).all()
     subscriptions = db.scalars(select(BillingSubscription).where(BillingSubscription.user_id == user.id).order_by(BillingSubscription.id)).all()
     return {
         "exported_at": datetime.now(timezone.utc).isoformat(),
@@ -832,6 +836,10 @@ def export_account_data(user: User = Depends(get_current_user), db: Session = De
         "habit_checkins": [{"habit_id": x.habit_id, "date": x.checkin_date, "done": x.done} for x in checkins],
         "journal_entries": [{"id": x.id, "date": x.entry_date, "mood": x.mood, "content": x.content} for x in journal],
         "transactions": [{"id": x.id, "kind": x.kind, "amount": x.amount, "category": x.category, "note": x.note, "date": x.transaction_date} for x in transactions],
+        "workouts": [{"id": x.id, "date": x.workout_date, "exercise": x.exercise, "sets": x.sets, "reps": x.reps, "weight_kg": x.weight_kg, "duration_minutes": x.duration_minutes, "notes": x.notes} for x in workouts],
+        "career_skills": [{"id": x.id, "name": x.name, "category": x.category, "level": x.level, "target_level": x.target_level, "weekly_hours": x.weekly_hours, "notes": x.notes} for x in skills],
+        "monthly_budgets": [{"id": x.id, "month": x.month, "category": x.category, "limit_amount": x.limit_amount} for x in budgets],
+        "savings_goals": [{"id": x.id, "title": x.title, "target_amount": x.target_amount, "saved_amount": x.saved_amount, "target_date": x.target_date} for x in savings],
         "subscriptions": [{"plan_code": x.plan_code, "status": x.status, "created_at": x.created_at.isoformat()} for x in subscriptions],
     }
 
@@ -840,7 +848,7 @@ def export_account_data(user: User = Depends(get_current_user), db: Session = De
 def delete_account(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Permanently delete the authenticated user's account and all associated personal data."""
     user_id = user.id
-    for model in (HabitCheckin, JournalEntry, Transaction, Task, Habit, Goal, BillingSubscription, SessionToken):
+    for model in (WorkoutLog, CareerSkill, MonthlyBudget, SavingsGoal, HabitCheckin, JournalEntry, Transaction, Task, Habit, Goal, BillingSubscription, SessionToken):
         db.query(model).filter(model.user_id == user_id).delete(synchronize_session=False)
     db.delete(user)
     db.commit()
