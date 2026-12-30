@@ -269,6 +269,41 @@ html, body {
   padding-bottom:max(4rem, env(safe-area-inset-bottom)) !important;
 }
 
+
+/* Accessible dark styling for Streamlit status/notice panels.
+   st.info() was rendering as a white strip with white text on the public page. */
+.stApp [data-testid="stAlert"],
+.stApp [data-testid="stAlert"] > div,
+.stApp [role="alert"],
+.stApp [data-baseweb="notification"] {
+  background:linear-gradient(115deg,rgba(28,48,88,.98),rgba(20,34,64,.98)) !important;
+  color:#f4f7ff !important;
+  border:1px solid #647db4 !important;
+  border-radius:12px !important;
+  box-shadow:0 8px 22px rgba(0,0,0,.18) !important;
+  opacity:1 !important;
+}
+.stApp [data-testid="stAlert"] *,
+.stApp [role="alert"] *,
+.stApp [data-baseweb="notification"] * {
+  color:#f4f7ff !important;
+  -webkit-text-fill-color:#f4f7ff !important;
+  opacity:1 !important;
+}
+.stApp [data-testid="stAlert"] svg,
+.stApp [role="alert"] svg {
+  fill:currentColor !important;
+  color:#b9caff !important;
+}
+.stApp [data-testid="stAlert"] p {
+  margin:.15rem 0 !important;
+  line-height:1.5 !important;
+}
+.stApp [data-testid="stAlert"] a {
+  color:#b9d7ff !important;
+  text-decoration:underline !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition:none !important; animation:none !important; scroll-behavior:auto !important; }
 }
