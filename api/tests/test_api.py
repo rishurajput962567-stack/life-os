@@ -769,3 +769,29 @@ def test_account_export_does_not_leak_other_users_body_career_or_finance_records
     assert other_export["career_skills"] == []
     assert other_export["monthly_budgets"] == []
     assert other_export["savings_goals"] == []
+
+
+def test_all_private_dimension_routes_require_authentication():
+    # Public health and plan discovery are covered separately. Every personal
+    # workspace and account route must reject requests without a bearer token.
+    private_get_routes = [
+        "/me",
+        "/goals",
+        "/tasks",
+        "/habits",
+        "/journal",
+        "/dashboard",
+        "/weekly-review",
+        "/body/workouts",
+        "/career/skills",
+        "/finance/transactions",
+        "/finance/budgets",
+        "/finance/savings",
+        "/finance/analytics?month=2030-08",
+        "/billing/me",
+        "/account/export",
+    ]
+
+    for path in private_get_routes:
+        response = client.get(path)
+        assert response.status_code == 401, (path, response.status_code, response.text)
