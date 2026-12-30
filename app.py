@@ -831,6 +831,25 @@ elif page in dims and page != "Finance":
             else:
                 total_sessions = len({item["workout_date"] for item in workout_logs})
                 st.metric("Logged sessions", total_sessions)
+                current_week_start = date.today() - __import__("datetime").timedelta(days=date.today().weekday())
+                this_week = [item for item in workout_logs if current_week_start <= date.fromisoformat(item["workout_date"]) <= date.today()]
+                weekly_minutes = sum(item.get("duration_minutes") or 0 for item in this_week)
+                weekly_sets = sum(item.get("sets") or 0 for item in this_week)
+                pr_by_exercise = {}
+                for item in workout_logs:
+                    load = item.get("weight_kg")
+                    if load is not None:
+                        pr_by_exercise[item["exercise"]] = max(pr_by_exercise.get(item["exercise"], 0), load)
+                p1,p2 = st.columns(2)
+                p1.metric("Sessions this week",len({item["workout_date"] for item in this_week}))
+                p2.metric("Training time this week",f"{weekly_minutes} min")
+                st.caption(f"Total sets logged this week: {weekly_sets}")
+                if pr_by_exercise:
+                    st.subheader("Personal bests · highest logged weight")
+                    for exercise, load in sorted(pr_by_exercise.items()):
+                        st.write(f"🏅 {exercise}: {load:g} kg")
+                else:
+                    st.caption("Personal bests appear when you log a weight for an exercise.")
                 for workout in workout_logs[:30]:
                     summary = f'{workout["exercise"]} · {workout["workout_date"]}'
                     with st.expander(summary):
