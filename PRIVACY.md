@@ -2,7 +2,7 @@
 
 **Last updated: 30 December 2026**
 
-LIFE OS is an early beta personal workspace for goals, tasks, habits, journal reflections and manually entered finance records. This notice describes the current beta implementation. It is not a substitute for legal review or a complete privacy compliance assessment.
+LIFE OS is an early beta personal workspace for goals, tasks, habits, workout logs, career skill records, journal reflections and manually entered finance records. This notice describes the current beta implementation. It is not a substitute for legal review or a complete privacy compliance assessment.
 
 ## Information the beta handles
 
@@ -19,7 +19,7 @@ Please do not enter bank credentials, payment-card details, government identific
 
 ## How information is used
 
-The app uses account information to authenticate you and associate your workspace data with your account. Your entries are used to display your dashboard, goals, tasks, habits, journal, finance tracker and weekly review. The current goal planner uses curated templates; it does not send your goal text to a live AI model.
+The app uses account information to authenticate you and associate your workspace data with your account. Your entries are used to display your dashboard, goals, tasks, habits, workout history, career skills, journal, finance budgets, savings goals and weekly review. The current goal planner uses curated templates; it does not send your goal text to a live AI model.
 
 ## Storage and service providers
 
@@ -35,7 +35,7 @@ Passwords are hashed with Argon2. Authenticated API requests use random session 
 
 Inside Account, you can:
 - export a JSON copy of your LIFE OS data;
-- permanently delete your account and associated goals, tasks, habits, journal entries and finance records.
+- permanently delete your account and associated goals, tasks, habits, workout logs, career skills, journal entries, budgets, savings goals and finance records.
 
 Account deletion cannot be undone. Some technical records held by infrastructure providers may persist for limited operational or legal periods under their policies.
 
