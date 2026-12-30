@@ -330,8 +330,23 @@ if "flash_message" in st.session_state:
 if not st.session_state.token:
     hero()
     st.subheader("Your life, in sync.")
-    st.write("🧠 Mind  ·  ⚡ Body  ·  🚀 Career  ·  💎 Finance")
-    st.markdown("Create a private space for your goals, habits, journal and money tracking.")
+    st.markdown("**One workspace for the four areas competing for your attention.** Set goals, turn them into actions and review your progress without juggling scattered notes.")
+    c1, c2 = st.columns(2)
+    with c1:
+        with st.container(border=True):
+            st.markdown("### 🧠 Mind")
+            st.write("Keep goals, habits and private journal reflections together.")
+        with st.container(border=True):
+            st.markdown("### 🚀 Career")
+            st.write("Organise study, skills, projects and the next actions that move you forward.")
+    with c2:
+        with st.container(border=True):
+            st.markdown("### ⚡ Body")
+            st.write("Track fitness and wellbeing goals with simple habit check-ins.")
+        with st.container(border=True):
+            st.markdown("### 💎 Finance")
+            st.write("Manually track income, expenses and savings goals. No bank connection.")
+    st.info("Early beta: the goal planner currently uses curated starter templates, not a live AI model. Start free and help shape what comes next.")
     with st.container(border=True):
         mode = st.radio("Welcome", ["Login", "Create account"], horizontal=True)
         with st.form("auth_form"):
