@@ -10,9 +10,9 @@
 
 ## Four life dimensions
 - **Mind:** goals, actions, habits, mood and private journal reflections
-- **Body:** fitness and wellbeing goals, actions and habit check-ins
-- **Career:** study, skill-building, projects, goals and actions
-- **Finance:** manual income/expense tracking, savings goals and financial actions
+- **Body:** fitness and wellbeing goals, actions, habit check-ins, workout logs, weekly training summaries and logged-weight personal bests
+- **Career:** study, skill-building, skill levels, weekly learning hours, projects, goals and actions
+- **Finance:** manual income/expense tracking, monthly category budgets, spending analytics, savings goals and financial actions
 
 ## Organic launch and beta acquisition
 See [`marketing/launch-kit.md`](marketing/launch-kit.md) for truthful product positioning, English/Hinglish launch posts, moderator-permission outreach, community prospects and a 7-day organic acquisition plan. See [`marketing/beta-launch-operations.md`](marketing/beta-launch-operations.md) for tester onboarding, feedback questions, daily metrics and release gates. The initial goal is to recruit and learn from 20 beta testers before spending on paid ads.
@@ -33,6 +33,9 @@ Core API:
 - `GET|POST|PATCH|DELETE /habits`, `POST /habits/{id}/checkins`
 - `GET|POST|PATCH|DELETE /journal`
 - `GET|POST|PATCH|DELETE /finance/transactions`
+- `GET|POST|PATCH|DELETE /body/workouts`
+- `GET|POST|PATCH|DELETE /career/skills`
+- `GET|POST|DELETE /finance/budgets`, `GET|POST|PATCH|DELETE /finance/savings`, `GET /finance/analytics?month=YYYY-MM`
 
 Personal-data routes require a bearer token. Passwords are hashed with Argon2. Session tokens are random, stored as SHA-256 hashes and expire after 30 days. Queries are scoped to the authenticated user.
 
@@ -55,4 +58,4 @@ uvicorn main:app --reload
 ```
 
 ## Important limitations before a public SaaS launch
-The current planner uses fixed starter templates, not a connected AI model. The interface is 3D-inspired rather than a full WebGL 3D world. Finance is a manual tracker, not connected to banks or payment providers. Email verification and password reset still need a verified email-delivery provider. Formal database migrations, monitored backups and an independent security review are still required before a broad public launch. An isolated API regression suite now runs in GitHub Actions for pushes and pull requests affecting the API. The planner remains template-based until an AI provider and secured API key are configured. Notifications require an external provider. Razorpay subscription checkout, signature verification, cancellation and signed webhook handling are implemented, but paid checkout remains disabled until `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PLAN_ID_STARTER`, `RAZORPAY_PLAN_ID_PRO`, and `RAZORPAY_PLAN_ID_PREMIUM` are configured on the API service. Create the monthly plans in Razorpay test mode first; test webhook signatures and subscription activation before enabling live keys. Do not enter bank credentials or highly sensitive personal/medical information.
+The current planner uses fixed starter templates, not a connected AI model. The interface is 3D-inspired rather than a full WebGL 3D world. The overview's four dimension cards are interactive navigation shortcuts. Finance is a manual tracker, not connected to banks or payment providers. Email verification and password reset still need a verified email-delivery provider. Formal database migrations, monitored backups and an independent security review are still required before a broad public launch. An isolated API regression suite now runs in GitHub Actions for pushes and pull requests affecting the API. The planner remains template-based until an AI provider and secured API key are configured. Notifications require an external provider. Razorpay subscription checkout, signature verification, cancellation and signed webhook handling are implemented, but paid checkout remains disabled until `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PLAN_ID_STARTER`, `RAZORPAY_PLAN_ID_PRO`, and `RAZORPAY_PLAN_ID_PREMIUM` are configured on the API service. Create the monthly plans in Razorpay test mode first; test webhook signatures and subscription activation before enabling live keys. Do not enter bank credentials or highly sensitive personal/medical information.
