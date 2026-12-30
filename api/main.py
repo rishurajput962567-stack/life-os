@@ -104,6 +104,34 @@ class WorkoutLog(Base):
     duration_minutes: Mapped[Optional[int]] = mapped_column(nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
 
+class CareerSkill(Base):
+    __tablename__ = "career_skills"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    category: Mapped[str] = mapped_column(String(80), default="General")
+    level: Mapped[int] = mapped_column(default=1)
+    target_level: Mapped[int] = mapped_column(default=5)
+    weekly_hours: Mapped[float] = mapped_column(Float, default=0)
+    notes: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+
+class MonthlyBudget(Base):
+    __tablename__ = "monthly_budgets"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    month: Mapped[str] = mapped_column(String(7), index=True)
+    category: Mapped[str] = mapped_column(String(80))
+    limit_amount: Mapped[float] = mapped_column(Float)
+
+class SavingsGoal(Base):
+    __tablename__ = "savings_goals"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(120))
+    target_amount: Mapped[float] = mapped_column(Float)
+    saved_amount: Mapped[float] = mapped_column(Float, default=0)
+    target_date: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+
 class JournalEntry(Base):
     __tablename__ = "journal_entries"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -242,6 +270,39 @@ class WorkoutUpdate(BaseModel):
     weight_kg: Optional[float] = Field(default=None, ge=0, le=2000)
     duration_minutes: Optional[int] = Field(default=None, ge=1, le=1440)
     notes: Optional[str] = Field(default=None, max_length=500)
+
+class SkillIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    category: str = Field(default="General", max_length=80)
+    level: int = Field(default=1, ge=1, le=5)
+    target_level: int = Field(default=5, ge=1, le=5)
+    weekly_hours: float = Field(default=0, ge=0, le=168)
+    notes: Optional[str] = Field(default=None, max_length=500)
+
+class SkillUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=120)
+    category: Optional[str] = Field(default=None, max_length=80)
+    level: Optional[int] = Field(default=None, ge=1, le=5)
+    target_level: Optional[int] = Field(default=None, ge=1, le=5)
+    weekly_hours: Optional[float] = Field(default=None, ge=0, le=168)
+    notes: Optional[str] = Field(default=None, max_length=500)
+
+class BudgetIn(BaseModel):
+    month: str
+    category: str = Field(min_length=1, max_length=80)
+    limit_amount: float = Field(gt=0, le=1000000000000)
+
+class SavingsIn(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    target_amount: float = Field(gt=0, le=1000000000000)
+    saved_amount: float = Field(default=0, ge=0, le=1000000000000)
+    target_date: Optional[str] = None
+
+class SavingsUpdate(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=1, max_length=120)
+    target_amount: Optional[float] = Field(default=None, gt=0, le=1000000000000)
+    saved_amount: Optional[float] = Field(default=None, ge=0, le=1000000000000)
+    target_date: Optional[str] = None
 
 class JournalIn(BaseModel):
     entry_date: str
@@ -419,6 +480,107 @@ def create_transaction(data: TransactionIn, user: User = Depends(get_current_use
     item = Transaction(user_id=user.id, kind=data.kind, amount=data.amount, category=category, note=data.note, transaction_date=validate_iso_date(data.transaction_date, "transaction_date", required=True))
     db.add(item); db.commit(); db.refresh(item)
     return {"id": item.id, "kind": item.kind, "amount": item.amount, "category": item.category, "note": item.note, "transaction_date": item.transaction_date}
+
+@app.get("/career/skills")
+def list_skills(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    items = db.scalars(select(CareerSkill).where(CareerSkill.user_id == user.id).order_by(CareerSkill.name)).all()
+    return [{"id": x.id, "name": x.name, "category": x.category, "level": x.level, "target_level": x.target_level, "weekly_hours": x.weekly_hours, "notes": x.notes} for x in items]
+
+@app.post("/career/skills", status_code=201)
+def create_skill(data: SkillIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = CareerSkill(user_id=user.id, name=clean_required(data.name, "Skill", 120), category=clean_required(data.category, "Category", 80), level=data.level, target_level=data.target_level, weekly_hours=data.weekly_hours, notes=data.notes)
+    db.add(item); db.commit(); db.refresh(item)
+    return {"id": item.id, "name": item.name, "category": item.category, "level": item.level, "target_level": item.target_level, "weekly_hours": item.weekly_hours, "notes": item.notes}
+
+@app.patch("/career/skills/{skill_id}")
+def update_skill(skill_id: int, data: SkillUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = db.scalar(select(CareerSkill).where(CareerSkill.id == skill_id, CareerSkill.user_id == user.id))
+    if not item: raise HTTPException(404, "Skill not found")
+    changes = data.model_dump(exclude_unset=True)
+    if changes.get("name") is not None: changes["name"] = clean_required(changes["name"], "Skill", 120)
+    if changes.get("category") is not None: changes["category"] = clean_required(changes["category"], "Category", 80)
+    for key, value in changes.items(): setattr(item, key, value)
+    db.commit()
+    return {"id": item.id, "name": item.name, "category": item.category, "level": item.level, "target_level": item.target_level, "weekly_hours": item.weekly_hours, "notes": item.notes}
+
+@app.delete("/career/skills/{skill_id}")
+def delete_skill(skill_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = db.scalar(select(CareerSkill).where(CareerSkill.id == skill_id, CareerSkill.user_id == user.id))
+    if not item: raise HTTPException(404, "Skill not found")
+    db.delete(item); db.commit()
+    return {"deleted": True}
+
+@app.get("/finance/budgets")
+def list_budgets(month: Optional[str] = None, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    query = select(MonthlyBudget).where(MonthlyBudget.user_id == user.id)
+    if month: query = query.where(MonthlyBudget.month == month)
+    items = db.scalars(query.order_by(MonthlyBudget.month.desc(), MonthlyBudget.category)).all()
+    return [{"id": x.id, "month": x.month, "category": x.category, "limit_amount": x.limit_amount} for x in items]
+
+@app.post("/finance/budgets", status_code=201)
+def create_budget(data: BudgetIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if len(data.month) != 7 or data.month[4] != "-":
+        raise HTTPException(422, "month must use YYYY-MM format")
+    try: date.fromisoformat(data.month + "-01")
+    except ValueError: raise HTTPException(422, "month must be a valid YYYY-MM")
+    category = clean_required(data.category, "Category", 80)
+    item = db.scalar(select(MonthlyBudget).where(MonthlyBudget.user_id == user.id, MonthlyBudget.month == data.month, MonthlyBudget.category == category))
+    if item:
+        item.limit_amount = data.limit_amount
+    else:
+        item = MonthlyBudget(user_id=user.id, month=data.month, category=category, limit_amount=data.limit_amount)
+        db.add(item)
+    db.commit(); db.refresh(item)
+    return {"id": item.id, "month": item.month, "category": item.category, "limit_amount": item.limit_amount}
+
+@app.delete("/finance/budgets/{budget_id}")
+def delete_budget(budget_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = db.scalar(select(MonthlyBudget).where(MonthlyBudget.id == budget_id, MonthlyBudget.user_id == user.id))
+    if not item: raise HTTPException(404, "Budget not found")
+    db.delete(item); db.commit()
+    return {"deleted": True}
+
+@app.get("/finance/savings")
+def list_savings(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    items = db.scalars(select(SavingsGoal).where(SavingsGoal.user_id == user.id).order_by(SavingsGoal.id.desc())).all()
+    return [{"id": x.id, "title": x.title, "target_amount": x.target_amount, "saved_amount": x.saved_amount, "target_date": x.target_date} for x in items]
+
+@app.post("/finance/savings", status_code=201)
+def create_savings(data: SavingsIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = SavingsGoal(user_id=user.id, title=clean_required(data.title, "Savings goal", 120), target_amount=data.target_amount, saved_amount=data.saved_amount, target_date=validate_iso_date(data.target_date, "target_date"))
+    db.add(item); db.commit(); db.refresh(item)
+    return {"id": item.id, "title": item.title, "target_amount": item.target_amount, "saved_amount": item.saved_amount, "target_date": item.target_date}
+
+@app.patch("/finance/savings/{goal_id}")
+def update_savings(goal_id: int, data: SavingsUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = db.scalar(select(SavingsGoal).where(SavingsGoal.id == goal_id, SavingsGoal.user_id == user.id))
+    if not item: raise HTTPException(404, "Savings goal not found")
+    changes = data.model_dump(exclude_unset=True)
+    if changes.get("title") is not None: changes["title"] = clean_required(changes["title"], "Savings goal", 120)
+    if "target_date" in changes: changes["target_date"] = validate_iso_date(changes["target_date"], "target_date")
+    for key, value in changes.items(): setattr(item, key, value)
+    db.commit()
+    return {"id": item.id, "title": item.title, "target_amount": item.target_amount, "saved_amount": item.saved_amount, "target_date": item.target_date}
+
+@app.delete("/finance/savings/{goal_id}")
+def delete_savings(goal_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = db.scalar(select(SavingsGoal).where(SavingsGoal.id == goal_id, SavingsGoal.user_id == user.id))
+    if not item: raise HTTPException(404, "Savings goal not found")
+    db.delete(item); db.commit()
+    return {"deleted": True}
+
+@app.get("/finance/analytics")
+def finance_analytics(month: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if len(month) != 7 or month[4] != "-":
+        raise HTTPException(422, "month must use YYYY-MM format")
+    try: date.fromisoformat(month + "-01")
+    except ValueError: raise HTTPException(422, "month must be a valid YYYY-MM")
+    records = db.scalars(select(Transaction).where(Transaction.user_id == user.id, Transaction.transaction_date.startswith(month))).all()
+    budgets = db.scalars(select(MonthlyBudget).where(MonthlyBudget.user_id == user.id, MonthlyBudget.month == month)).all()
+    spent = {}
+    for row in records:
+        if row.kind == "expense": spent[row.category] = spent.get(row.category, 0) + row.amount
+    return {"month": month, "income": sum(x.amount for x in records if x.kind == "income"), "expenses": sum(x.amount for x in records if x.kind == "expense"), "categories": [{"category": b.category, "budget": b.limit_amount, "spent": spent.get(b.category, 0), "remaining": b.limit_amount - spent.get(b.category, 0)} for b in budgets], "unbudgeted_categories": [{"category": key, "spent": value} for key, value in spent.items() if key not in {b.category for b in budgets}]}
 
 @app.get("/dashboard")
 def dashboard(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
