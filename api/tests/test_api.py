@@ -135,6 +135,36 @@ def test_private_routes_require_authentication():
 
 
 
+
+def test_account_deletion_removes_user_data_and_invalidates_session():
+    email, headers = new_account()
+
+    goal = client.post("/goals", headers=headers, json={
+        "dimension": "mind", "title": "Delete with account"
+    })
+    assert goal.status_code == 201, goal.text
+    task = client.post("/tasks", headers=headers, json={
+        "dimension": "mind", "title": "Delete child task"
+    })
+    assert task.status_code == 201, task.text
+    habit = client.post("/habits", headers=headers, json={
+        "dimension": "body", "title": "Delete child habit"
+    })
+    assert habit.status_code == 201, habit.text
+
+    deleted = client.delete("/account", headers=headers)
+    assert deleted.status_code == 200, deleted.text
+    assert deleted.json() == {"deleted": True}
+    assert client.get("/me", headers=headers).status_code == 401
+
+    # Registration with the same email must now be possible, proving the user row
+    # and its unique email constraint were removed with the associated data.
+    recreated = client.post("/auth/register", json={
+        "name": "Recreated QA", "email": email, "password": "TestPassword!234"
+    })
+    assert recreated.status_code == 201, recreated.text
+
+
 def test_user_data_isolation_and_logout():
     _, owner_headers = new_account()
     _, other_headers = new_account()
