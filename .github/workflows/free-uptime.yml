@@ -1,0 +1,26 @@
+name: LIFE OS free uptime checks
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/15 * * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  check-production:
+    name: Check public production endpoints
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check API health and four dimensions
+        run: |
+          set -euo pipefail
+          body="$(curl --fail --silent --show-error --max-time 20 https://life-os-api-production-8f5412c1.up.railway.app/health)"
+          echo "$body"
+          python -c 'import json,sys; d=json.loads(sys.argv[1]); assert d.get("status") == "ok"; assert set(d.get("dimensions", [])) == {"mind","body","career","finance"}' "$body"
+      - name: Check frontend HTTP response
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --max-time 30 --output /dev/null --write-out 'Frontend HTTP %{http_code}; total %{time_total}s\n' https://life-os-production-fa7393c1.up.railway.app/
