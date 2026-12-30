@@ -557,3 +557,47 @@ def test_saved_data_survives_a_fresh_login_session():
     assert client.get("/journal", headers=fresh_headers).json()[0]["content"] == "Saved before re-login"
     assert client.get("/finance/transactions", headers=fresh_headers).json()[0]["amount"] == 1250
     assert client.get("/dashboard", headers=fresh_headers).status_code == 200
+
+def test_finance_month_and_transaction_date_validation():
+    _, headers = new_account()
+
+    for month in ("2030-5", "2030-13", "2030/05", "abcd-ef"):
+        response = client.post("/finance/budgets", headers=headers, json={
+            "month": month, "category": "Food", "limit_amount": 1000
+        })
+        assert response.status_code == 422, (month, response.text)
+
+    for month in ("2030-5", "2030-13", "2030/05", "abcd-ef"):
+        response = client.get("/finance/analytics", headers=headers, params={"month": month})
+        assert response.status_code == 422, (month, response.text)
+
+    invalid_transaction = client.post("/finance/transactions", headers=headers, json={
+        "kind": "expense", "amount": 100, "category": "Food",
+        "transaction_date": "2030-02-30"
+    })
+    assert invalid_transaction.status_code == 422
+
+    valid_transaction = client.post("/finance/transactions", headers=headers, json={
+        "kind": "expense", "amount": 100, "category": "Food",
+        "transaction_date": "2030-02-28"
+    })
+    assert valid_transaction.status_code == 201, valid_transaction.text
+
+
+def test_habit_checkin_and_journal_reject_invalid_dates():
+    _, headers = new_account()
+    habit = client.post("/habits", headers=headers, json={
+        "dimension": "body", "title": "Daily walk"
+    })
+    assert habit.status_code == 201, habit.text
+    habit_id = habit.json()["id"]
+
+    invalid_checkin = client.post(f"/habits/{habit_id}/checkins", headers=headers, json={
+        "checkin_date": "2030-02-30", "done": True
+    })
+    assert invalid_checkin.status_code == 422
+
+    invalid_journal = client.post("/journal", headers=headers, json={
+        "entry_date": "2030-02-30", "mood": "Good", "content": "Invalid date"
+    })
+    assert invalid_journal.status_code == 422
