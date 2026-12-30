@@ -653,7 +653,7 @@ elif page in dims and page != "Finance":
     habits = [h for h in (api("GET","/habits") or []) if h["dimension"] == dimension]
     c1,c2,c3 = st.columns(3)
     c1.metric("Goals",len(goals)); c2.metric("Tasks",len(tasks)); c3.metric("Habits",len(habits))
-    tab_names = ["Goals", "Tasks", "Habits"] + (["Journal & mood"] if page == "Mind" else ["Workout log"] if page == "Body" else [])
+    tab_names = ["Goals", "Tasks", "Habits"] + (["Journal & mood"] if page == "Mind" else ["Workout log"] if page == "Body" else ["Skills & learning"] if page == "Career" else [])
     tabs = st.tabs(tab_names)
     tab1, tab2, tab3 = tabs[:3]
     with tab1:
@@ -759,6 +759,45 @@ elif page in dims and page != "Finance":
                 if result is not None:
                     st.session_state["flash_message"] = "Habit deleted."
                     st.rerun()
+    if page == "Career":
+        with tabs[3]:
+            st.caption("Track skills, proficiency, target levels and weekly learning time.")
+            skills = api("GET", "/career/skills") or []
+            with st.form("career_skill_form"):
+                skill_name = st.text_input("Skill", placeholder="Python, SQL, communication...")
+                skill_category = st.text_input("Category", value="Technical")
+                sc1, sc2, sc3 = st.columns(3)
+                skill_level = sc1.select_slider("Current level", options=[1,2,3,4,5], value=1)
+                skill_target = sc2.select_slider("Target level", options=[1,2,3,4,5], value=5)
+                skill_hours = sc3.number_input("Weekly learning hours", min_value=0.0, max_value=168.0, value=0.0, step=0.5)
+                skill_notes = st.text_area("Learning notes", placeholder="Courses, projects or next milestone...")
+                if st.form_submit_button("Add skill") and skill_name.strip():
+                    result = api("POST", "/career/skills", {"name":skill_name.strip(),"category":skill_category.strip() or "General","level":skill_level,"target_level":skill_target,"weekly_hours":skill_hours,"notes":skill_notes.strip() or None})
+                    if result is not None: st.rerun()
+            if not skills:
+                st.info("No skills yet. Add the first skill you want to develop.")
+            else:
+                total_hours = sum(float(x.get("weekly_hours",0)) for x in skills)
+                average = sum(x["level"] / max(1,x["target_level"]) for x in skills) / len(skills) * 100
+                k1,k2,k3 = st.columns(3)
+                k1.metric("Skills tracked",len(skills)); k2.metric("Weekly learning hours",f"{total_hours:g} h"); k3.metric("Average target progress",f"{average:.0f}%")
+                for skill in skills:
+                    with st.expander(f'{skill["name"]} · Level {skill["level"]}/{skill["target_level"]}'):
+                        st.progress(min(1.0, skill["level"] / max(1,skill["target_level"])))
+                        with st.form(f'career_skill_edit_{skill["id"]}'):
+                            en = st.text_input("Skill name",value=skill["name"],key=f'career_skill_name_{skill["id"]}')
+                            ec = st.text_input("Category",value=skill["category"],key=f'career_skill_cat_{skill["id"]}')
+                            el = st.select_slider("Current level",options=[1,2,3,4,5],value=skill["level"],key=f'career_skill_level_{skill["id"]}')
+                            et = st.select_slider("Target level",options=[1,2,3,4,5],value=skill["target_level"],key=f'career_skill_target_{skill["id"]}')
+                            eh = st.number_input("Weekly hours",min_value=0.0,max_value=168.0,value=float(skill["weekly_hours"]),step=0.5,key=f'career_skill_hours_{skill["id"]}')
+                            enotes = st.text_area("Notes",value=skill.get("notes") or "",key=f'career_skill_notes_{skill["id"]}')
+                            if st.form_submit_button("Save skill"):
+                                result = api("PATCH",f'/career/skills/{skill["id"]}',{"name":en.strip(),"category":ec.strip(),"level":el,"target_level":et,"weekly_hours":eh,"notes":enotes.strip() or None})
+                                if result is not None: st.rerun()
+                        if st.button("Delete skill",key=f'career_skill_del_{skill["id"]}'):
+                            result = api("DELETE",f'/career/skills/{skill["id"]}')
+                            if result is not None: st.rerun()
+
     if page == "Body":
         with tabs[3]:
             st.caption("Log strength and cardio sessions. Your workout history is private to your account.")
@@ -902,6 +941,52 @@ elif page == "Finance":
                 if result is not None:
                     st.session_state["flash_message"] = "Transaction deleted."
                     st.rerun()
+    st.divider()
+    st.subheader("Monthly budget & spending analytics")
+    selected_month = st.date_input("Budget month", value=date.today().replace(day=1), key="finance_budget_month").strftime("%Y-%m")
+    analytics = api("GET", "/finance/analytics", params={"month":selected_month}) or {}
+    ba,bb = st.columns(2)
+    ba.metric("This month's income",f'₹{analytics.get("income",0):,.0f}')
+    bb.metric("This month's expenses",f'₹{analytics.get("expenses",0):,.0f}')
+    with st.form("monthly_budget_form"):
+        bc1,bc2 = st.columns(2)
+        budget_category = bc1.text_input("Budget category",placeholder="Food, travel, shopping...")
+        budget_limit = bc2.number_input("Monthly limit (₹)",min_value=1.0,step=100.0)
+        if st.form_submit_button("Save monthly budget") and budget_category.strip():
+            saved_budget = api("POST","/finance/budgets",{"month":selected_month,"category":budget_category.strip(),"limit_amount":budget_limit})
+            if saved_budget is not None: st.rerun()
+    budget_rows = api("GET","/finance/budgets",params={"month":selected_month}) or []
+    for budget in budget_rows:
+        spent = next((x["spent"] for x in analytics.get("categories",[]) if x["category"] == budget["category"]),0)
+        ratio = spent / budget["limit_amount"] if budget["limit_amount"] else 0
+        st.write(f'{budget["category"]}: ₹{spent:,.0f} / ₹{budget["limit_amount"]:,.0f}')
+        st.progress(min(1.0,ratio))
+        if st.button("Remove budget",key=f'budget_del_{budget["id"]}'):
+            if api("DELETE",f'/finance/budgets/{budget["id"]}') is not None: st.rerun()
+    if analytics.get("unbudgeted_categories"):
+        st.caption("Expenses without a category budget")
+        for item in analytics["unbudgeted_categories"]:
+            st.write(f'{item["category"]}: ₹{item["spent"]:,.0f}')
+    st.subheader("Savings goals")
+    savings = api("GET","/finance/savings") or []
+    with st.form("savings_goal_form"):
+        savings_title = st.text_input("Savings goal",placeholder="Emergency fund, laptop...")
+        sa,sb = st.columns(2)
+        savings_target = sa.number_input("Target amount (₹)",min_value=1.0,step=500.0)
+        savings_current = sb.number_input("Already saved (₹)",min_value=0.0,step=100.0)
+        savings_date = st.date_input("Target date",value=date.today())
+        if st.form_submit_button("Add savings goal") and savings_title.strip():
+            if api("POST","/finance/savings",{"title":savings_title.strip(),"target_amount":savings_target,"saved_amount":savings_current,"target_date":str(savings_date)}) is not None: st.rerun()
+    for goal in savings:
+        progress = min(1.0,goal["saved_amount"]/goal["target_amount"]) if goal["target_amount"] else 0
+        st.write(f'{goal["title"]} · ₹{goal["saved_amount"]:,.0f} / ₹{goal["target_amount"]:,.0f} · {progress:.0%}')
+        st.progress(progress)
+        with st.form(f'savings_update_{goal["id"]}'):
+            updated_saved = st.number_input("Update saved amount (₹)",min_value=0.0,value=float(goal["saved_amount"]),step=100.0,key=f'savings_amt_{goal["id"]}')
+            if st.form_submit_button("Update savings"):
+                if api("PATCH",f'/finance/savings/{goal["id"]}',{"saved_amount":updated_saved}) is not None: st.rerun()
+        if st.button("Delete savings goal",key=f'savings_del_{goal["id"]}'):
+            if api("DELETE",f'/finance/savings/{goal["id"]}') is not None: st.rerun()
     st.divider()
     st.subheader("Financial goals and actions")
     finance_goals=api("GET","/goals",params={"dimension":"finance"}) or []
