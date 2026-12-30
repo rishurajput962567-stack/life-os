@@ -39,6 +39,9 @@ Core API:
 
 Personal-data routes require a bearer token. Passwords are hashed with Argon2. Session tokens are random, stored as SHA-256 hashes and expire after 30 days. Queries are scoped to the authenticated user.
 
+## Database operations
+See [`docs/database-operations.md`](docs/database-operations.md) for migrations, manual PostgreSQL backup, and a safe restore drill. This is an operator runbook; scheduled backup retention and a successful restore drill still need verification.
+
 ## API regression tests
 From the repository root, run `cd api && pip install -r requirements-dev.txt && pytest -q`. GitHub Actions runs the same suite on API changes. Tests use an isolated SQLite database and do not connect to production.
 
