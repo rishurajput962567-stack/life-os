@@ -387,3 +387,47 @@ def test_private_data_isolation_for_every_dimension_resource():
         "amount": 999
     }).status_code == 404
     assert client.delete(f"/finance/transactions/{transaction['id']}", headers=other_headers).status_code == 404
+
+
+def test_saved_data_survives_a_fresh_login_session():
+    email, headers = new_account()
+
+    goal_response = client.post("/goals", headers=headers, json={
+        "dimension": "career", "title": "Persistent career goal"
+    })
+    assert goal_response.status_code == 201, goal_response.text
+    goal_id = goal_response.json()["id"]
+
+    task_response = client.post("/tasks", headers=headers, json={
+        "dimension": "career", "title": "Persistent task", "goal_id": goal_id
+    })
+    assert task_response.status_code == 201, task_response.text
+
+    habit_response = client.post("/habits", headers=headers, json={
+        "dimension": "body", "title": "Persistent workout habit", "frequency": "daily"
+    })
+    assert habit_response.status_code == 201, habit_response.text
+
+    journal_response = client.post("/journal", headers=headers, json={
+        "entry_date": "2030-03-01", "mood": "Good", "content": "Saved before re-login"
+    })
+    assert journal_response.status_code == 201, journal_response.text
+
+    finance_response = client.post("/finance/transactions", headers=headers, json={
+        "kind": "income", "amount": 1250, "category": "Freelance",
+        "transaction_date": "2030-03-01"
+    })
+    assert finance_response.status_code == 201, finance_response.text
+
+    relogin = client.post("/auth/login", json={
+        "email": email, "password": "TestPassword!234"
+    })
+    assert relogin.status_code == 200, relogin.text
+    fresh_headers = {"Authorization": f"Bearer {relogin.json()['access_token']}"}
+
+    assert client.get("/goals", headers=fresh_headers).json()[0]["title"] == "Persistent career goal"
+    assert client.get("/tasks", headers=fresh_headers).json()[0]["title"] == "Persistent task"
+    assert client.get("/habits", headers=fresh_headers).json()[0]["title"] == "Persistent workout habit"
+    assert client.get("/journal", headers=fresh_headers).json()[0]["content"] == "Saved before re-login"
+    assert client.get("/finance/transactions", headers=fresh_headers).json()[0]["amount"] == 1250
+    assert client.get("/dashboard", headers=fresh_headers).status_code == 200
