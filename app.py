@@ -33,6 +33,26 @@ input,textarea,[data-baseweb="select"]>div { border-radius:10px !important; }
 .muted { color:#9ba8c5; font-size:13px; }
 
 
+/* Dark surfaces for Streamlit bordered containers/cards (prevents white panels). */
+[data-testid="stVerticalBlockBorderWrapper"],
+[data-testid="stVerticalBlockBorderWrapper"] > div,
+.stApp [data-testid="stContainer"] {
+  background:linear-gradient(145deg,rgba(24,37,68,.96),rgba(13,22,43,.98)) !important;
+  border-color:rgba(159,180,255,.24) !important;
+  color:#f3f6ff !important;
+}
+[data-testid="stVerticalBlockBorderWrapper"] [data-testid="stMarkdownContainer"],
+[data-testid="stVerticalBlockBorderWrapper"] [data-testid="stWidgetLabel"],
+[data-testid="stVerticalBlockBorderWrapper"] p,
+[data-testid="stVerticalBlockBorderWrapper"] span,
+[data-testid="stVerticalBlockBorderWrapper"] label,
+[data-testid="stVerticalBlockBorderWrapper"] small {
+  color:#edf2ff !important;
+}
+[data-testid="stVerticalBlockBorderWrapper"] [data-testid="stVerticalBlock"] {
+  background:transparent !important;
+}
+
 /* High-contrast typography: make every label and paragraph readable */
 .stApp, .stApp [data-testid="stAppViewContainer"] {
   color:#f3f6ff !important;
@@ -248,6 +268,12 @@ def razorpay_subscription_checkout(checkout):
     const button = document.getElementById("lifeos-pay");
     const result = document.getElementById("lifeos-result");
     button.addEventListener("click", function() {{
+      if (!window.Razorpay) {{
+        result.textContent = "Secure checkout could not load. Check your connection and try again.";
+        return;
+      }}
+      button.disabled = true;
+      button.textContent = "Opening secure checkout…";
       const rzp = new Razorpay({{
         ...opts,
         handler: async function(response) {{
@@ -265,12 +291,26 @@ def razorpay_subscription_checkout(checkout):
             const data = await verified.json();
             if (!verified.ok) throw new Error(data.detail || "Verification failed");
             result.textContent = "Payment signature verified. Subscription status: " + data.status + ". Refresh LIFE OS in a moment for webhook activation.";
-            button.disabled = true;
+            button.textContent = "Payment verification received";
           }} catch (error) {{
-            result.textContent = "Payment received but verification needs attention: " + error.message + ". Contact LIFE OS support before retrying.";
+            result.textContent = "Payment verification is pending: " + error.message + ". Do not pay again until you check your subscription status or contact support.";
+            button.disabled = false;
+            button.textContent = "Check payment status";
           }}
         }},
-        modal: {{ ondismiss: function() {{ result.textContent = "Checkout closed. Your plan remains unchanged until payment is verified."; }} }}
+        modal: {{ ondismiss: function() {{
+          if (!result.textContent.includes("verified") && !result.textContent.includes("pending")) {{
+            result.textContent = "Checkout closed. Your plan remains unchanged until payment is verified.";
+          }}
+          button.disabled = false;
+          button.textContent = "Continue to payment";
+        }} }}
+      }});
+      rzp.on("payment.failed", function(event) {{
+        const description = event && event.error && event.error.description;
+        result.textContent = "Payment failed: " + (description || "Please try again or contact support.");
+        button.disabled = false;
+        button.textContent = "Try payment again";
       }});
       rzp.open();
     }});
