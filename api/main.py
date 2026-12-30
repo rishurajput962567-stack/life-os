@@ -169,7 +169,6 @@ class BillingWebhookEvent(Base):
     event_type: Mapped[str] = mapped_column(String(80))
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
-Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="LIFE OS API", version="0.2.0", description="Personal operating system across Mind, Body, Career and Finance.")
 # The frontend calls the API from its embedded checkout frame. Keep browser origins
