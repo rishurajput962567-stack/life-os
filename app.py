@@ -145,7 +145,16 @@ input,textarea,[data-baseweb="select"]>div { border-radius:10px !important; }
 
 /* Responsive polish: desktop depth, mobile-first readability */
 .stMainBlockContainer { max-width: 1180px; padding-top: 1.5rem; padding-bottom: 3rem; }
-[data-testid="stHeader"] { background:rgba(8,13,25,.72); }
+[data-testid="stHeader"] {
+  background:rgba(8,13,25,.72);
+  position:relative !important;
+  z-index:10 !important;
+}
+/* Keep Streamlit's form keyboard hint from floating over focused inputs. */
+[data-testid="InputInstructions"],
+.stForm [data-testid="InputInstructions"] {
+  display:none !important;
+}
 [data-testid="stSidebar"] { min-width:260px; }
 .stMarkdown, .stText, label, p, li { overflow-wrap:anywhere; }
 .stButton button, .stFormSubmitButton button { min-height:44px; padding:.55rem 1rem; }
