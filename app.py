@@ -366,6 +366,10 @@ html, body {
 </style>
 """, unsafe_allow_html=True)
 
+def navigate_to(page_name):
+    st.session_state["workspace_nav"] = page_name
+
+
 def api(method, path, payload=None, params=None):
     headers = {}
     token = st.session_state.get("token")
@@ -599,7 +603,7 @@ with st.sidebar:
     st.markdown("## ✦ LIFE OS")
     st.caption(f"Welcome, {st.session_state.user.get('name','Builder')}")
     st.markdown("[Privacy & support](https://github.com/rishurajput962567-stack/life-os/blob/main/PRIVACY.md)")
-    page = st.radio("Workspace", ["Overview", "Mind", "Body", "Career", "Finance", "Goal Planner", "Weekly Review", "Pricing", "Account"])
+    page = st.radio("Workspace", ["Overview", "Mind", "Body", "Career", "Finance", "Goal Planner", "Weekly Review", "Pricing", "Account"], key="workspace_nav")
     if st.button("Log out", use_container_width=True):
         result = api("POST", "/auth/logout")
         if result is not None:
@@ -625,6 +629,7 @@ if page == "Overview":
             stats = data["dimensions"][dims[label]]
             with col:
                 st.markdown(f'<div class="dimension"><b>{icons[label]} {label}</b><br><small>{stats["goals"]} goals · {stats["tasks"]} tasks</small></div>', unsafe_allow_html=True)
+                st.button(f"Open {label}", key=f"overview_open_{label.lower()}", use_container_width=True, on_click=navigate_to, args=(label,))
         st.subheader("Your timeline")
         st.caption(f"Today · {date.today().strftime('%A, %d %B %Y')} · Plan → Act → Review")
         st.progress(data["completion_rate"]/100)
