@@ -376,6 +376,13 @@ def api(method, path, payload=None, params=None):
     if token: headers["Authorization"] = f"Bearer {token}"
     try:
         response = requests.request(method, API + path, json=payload, params=params, headers=headers, timeout=20)
+        if response.status_code == 401 and token:
+            # Expired/revoked sessions should return to login instead of leaving
+            # the user on a workspace that can no longer load or save data.
+            st.session_state.token = None
+            st.session_state.user = None
+            st.warning("Your session has expired. Please log in again; your saved data is still in your account.")
+            st.rerun()
         if response.status_code >= 400:
             try: detail = response.json().get("detail", response.text)
             except Exception: detail = response.text
