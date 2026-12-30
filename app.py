@@ -215,6 +215,29 @@ input,textarea,[data-baseweb="select"]>div { border-radius:10px !important; }
   [data-testid="stSidebar"] .stRadio label { padding:.35rem 0; }
   .dimension:hover { transform:none; }
 }
+/* Restore reliable document scrolling across desktop and mobile. */
+html, body, [data-testid="stApp"], .stApp,
+[data-testid="stAppViewContainer"], [data-testid="stMain"],
+[data-testid="stMainBlockContainer"] {
+  height:auto !important;
+  min-height:100% !important;
+  max-height:none !important;
+  overflow-y:visible !important;
+}
+html, body {
+  overflow-x:hidden !important;
+  overflow-y:auto !important;
+  overscroll-behavior-y:auto !important;
+  -webkit-overflow-scrolling:touch !important;
+}
+[data-testid="stAppViewContainer"], [data-testid="stMain"] {
+  overflow-x:hidden !important;
+  overflow-y:visible !important;
+}
+[data-testid="stMainBlockContainer"] {
+  padding-bottom:max(4rem, env(safe-area-inset-bottom)) !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition:none !important; animation:none !important; scroll-behavior:auto !important; }
 }
