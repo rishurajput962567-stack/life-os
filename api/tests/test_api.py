@@ -1,0 +1,129 @@
+import os
+import uuid
+
+# Keep the test database isolated from any developer or production database.
+os.environ["DATABASE_URL"] = "sqlite:///./life_os_test.sqlite"
+
+from fastapi.testclient import TestClient
+from main import app
+
+client = TestClient(app)
+
+
+def new_account():
+    email = f"qa-{uuid.uuid4().hex}@example.test"
+    response = client.post("/auth/register", json={
+        "name": "LIFE OS QA",
+        "email": email,
+        "password": "TestPassword!234"
+    })
+    assert response.status_code == 201, response.text
+    login = client.post("/auth/login", json={
+        "email": email,
+        "password": "TestPassword!234"
+    })
+    assert login.status_code == 200, login.text
+    return email, {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+
+def test_health_and_public_billing():
+    health = client.get("/health")
+    assert health.status_code == 200
+    assert health.json()["dimensions"] == ["mind", "body", "career", "finance"]
+    plans = client.get("/billing/plans")
+    assert plans.status_code == 200
+    assert plans.json()[0]["code"] == "free"
+
+
+def test_auth_and_duplicate_registration():
+    email, headers = new_account()
+    duplicate = client.post("/auth/register", json={
+        "name": "Duplicate",
+        "email": email,
+        "password": "TestPassword!234"
+    })
+    assert duplicate.status_code == 409
+    assert client.get("/me", headers=headers).json()["email"] == email
+
+
+def test_goal_task_habit_journal_finance_lifecycle():
+    _, headers = new_account()
+
+    goal = client.post("/goals", headers=headers, json={
+        "dimension": "career", "title": "Build portfolio", "target_date": "2030-01-01"
+    })
+    assert goal.status_code == 201, goal.text
+    goal_id = goal.json()["id"]
+
+    wrong_dimension = client.post("/tasks", headers=headers, json={
+        "dimension": "mind", "title": "Invalid link", "goal_id": goal_id
+    })
+    assert wrong_dimension.status_code == 422
+
+    task = client.post("/tasks", headers=headers, json={
+        "dimension": "career", "title": "Ship first project", "goal_id": goal_id,
+        "due_date": "2030-01-02", "priority": "high"
+    })
+    assert task.status_code == 201, task.text
+    task_id = task.json()["id"]
+    assert client.patch(f"/tasks/{task_id}/complete", headers=headers, params={"done": "true"}).json()["done"]
+    assert client.patch(f"/tasks/{task_id}", headers=headers, json={"title": "Ship MVP"}).status_code == 200
+    assert client.get("/tasks", headers=headers).json()[0]["title"] == "Ship MVP"
+
+    habit = client.post("/habits", headers=headers, json={
+        "dimension": "body", "title": "Walk", "frequency": "daily"
+    })
+    assert habit.status_code == 201, habit.text
+    habit_id = habit.json()["id"]
+    assert client.post(f"/habits/{habit_id}/checkins", headers=headers, json={
+        "checkin_date": "2030-01-02", "done": True
+    }).status_code == 201
+    assert client.patch(f"/habits/{habit_id}", headers=headers, json={"title": "Daily walk"}).status_code == 200
+
+    journal = client.post("/journal", headers=headers, json={
+        "entry_date": "2030-01-02", "mood": "Good", "content": "Made progress today."
+    })
+    assert journal.status_code == 201, journal.text
+    assert client.patch(f"/journal/{journal.json()['id']}", headers=headers, json={
+        "content": "Updated reflection."
+    }).status_code == 200
+
+    transaction = client.post("/finance/transactions", headers=headers, json={
+        "kind": "income", "amount": 1000, "category": "Freelance",
+        "note": "Test", "transaction_date": "2030-01-02"
+    })
+    assert transaction.status_code == 201, transaction.text
+    assert client.patch(f"/finance/transactions/{transaction.json()['id']}", headers=headers, json={
+        "amount": 1200
+    }).status_code == 200
+
+    assert client.get("/dashboard", headers=headers).status_code == 200
+    assert client.get("/weekly-review", headers=headers).status_code == 200
+    exported = client.get("/account/export", headers=headers)
+    assert exported.status_code == 200
+    assert len(exported.json()["goals"]) == 1
+    assert len(exported.json()["tasks"]) == 1
+
+    assert client.delete(f"/finance/transactions/{transaction.json()['id']}", headers=headers).status_code == 200
+    assert client.delete(f"/journal/{journal.json()['id']}", headers=headers).status_code == 200
+    assert client.delete(f"/habits/{habit_id}", headers=headers).status_code == 200
+    assert client.delete(f"/tasks/{task_id}", headers=headers).status_code == 200
+    assert client.delete(f"/goals/{goal_id}", headers=headers).status_code == 200
+
+
+def test_strict_date_and_blank_planner_validation():
+    _, headers = new_account()
+    invalid = client.post("/goals", headers=headers, json={
+        "dimension": "mind", "title": "Bad date", "target_date": "2030-1-2"
+    })
+    assert invalid.status_code == 422
+    blank = client.post("/planner/plan", headers=headers, json={
+        "dimension": "mind", "goal": "   ", "horizon_days": 30
+    })
+    assert blank.status_code == 422
+
+
+def test_private_routes_require_authentication():
+    assert client.get("/dashboard").status_code == 401
+    assert client.get("/account/export").status_code == 401
+    assert client.delete("/account").status_code == 401
