@@ -304,6 +304,62 @@ html, body {
   text-decoration:underline !important;
 }
 
+/* Global form-control contrast fix.
+   Chrome/Edge autofill can paint a light surface over dark inputs while the
+   app's white text remains, making typed values look blank. Force both the
+   native control and BaseWeb wrapper surfaces to stay dark and readable. */
+.stApp input:not([type="checkbox"]):not([type="radio"]),
+.stApp textarea,
+.stApp select,
+.stApp [data-baseweb="input"],
+.stApp [data-baseweb="textarea"],
+.stApp [data-baseweb="base-input"],
+.stApp [data-testid="stTextInput"] [data-baseweb="input"] > div,
+.stApp [data-testid="stTextArea"] [data-baseweb="textarea"] > div,
+.stApp [data-testid="stNumberInput"] [data-baseweb="input"] > div,
+.stApp [data-testid="stDateInput"] [data-baseweb="input"] > div {
+  background-color:#101b32 !important;
+  color:#f7f9ff !important;
+  -webkit-text-fill-color:#f7f9ff !important;
+  border-color:#7185b4 !important;
+  caret-color:#b9caff !important;
+  opacity:1 !important;
+}
+.stApp input::placeholder,
+.stApp textarea::placeholder {
+  color:#c0cbe2 !important;
+  -webkit-text-fill-color:#c0cbe2 !important;
+  opacity:1 !important;
+}
+/* Keep saved-email/password autofill readable in Chrome, Edge and Safari. */
+.stApp input:-webkit-autofill,
+.stApp input:-webkit-autofill:hover,
+.stApp input:-webkit-autofill:focus,
+.stApp textarea:-webkit-autofill,
+.stApp textarea:-webkit-autofill:hover,
+.stApp textarea:-webkit-autofill:focus,
+.stApp select:-webkit-autofill {
+  -webkit-box-shadow:0 0 0 1000px #101b32 inset !important;
+  box-shadow:0 0 0 1000px #101b32 inset !important;
+  -webkit-text-fill-color:#f7f9ff !important;
+  caret-color:#b9caff !important;
+  transition:background-color 99999s ease-out 0s !important;
+}
+/* Password visibility toggle and browser-adjacent icons stay distinct. */
+.stApp [data-baseweb="input"] button,
+.stApp [data-baseweb="base-input"] button {
+  color:#dce6ff !important;
+  background:transparent !important;
+}
+.stApp input:disabled,
+.stApp textarea:disabled,
+.stApp select:disabled {
+  background-color:#202c46 !important;
+  color:#b9c5dc !important;
+  -webkit-text-fill-color:#b9c5dc !important;
+  opacity:1 !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition:none !important; animation:none !important; scroll-behavior:auto !important; }
 }
