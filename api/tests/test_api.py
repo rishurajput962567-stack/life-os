@@ -641,3 +641,31 @@ def test_security_headers_are_present_on_api_responses():
     assert response.headers["x-permitted-cross-domain-policies"] == "none"
     assert response.headers["cross-origin-opener-policy"] == "same-origin"
     assert response.headers["cache-control"] == "no-store"
+
+
+def test_financial_and_fitness_numeric_inputs_reject_non_finite_values():
+    _, headers = new_account()
+
+    invalid_requests = [
+        ("/body/workouts", {
+            "workout_date": "2030-06-01", "exercise": "Squat", "weight_kg": float("inf")
+        }),
+        ("/career/skills", {
+            "name": "Python", "weekly_hours": float("nan")
+        }),
+        ("/finance/budgets", {
+            "month": "2030-06", "category": "Food", "limit_amount": float("inf")
+        }),
+        ("/finance/savings", {
+            "title": "Emergency fund", "target_amount": float("inf")
+        }),
+        ("/finance/transactions", {
+            "kind": "expense", "amount": float("nan"), "category": "Food",
+            "transaction_date": "2030-06-01"
+        }),
+    ]
+
+    for path, payload in invalid_requests:
+        response = client.post(path, headers=headers, json=payload)
+        assert response.status_code == 422, (path, response.text)
+
