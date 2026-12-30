@@ -520,6 +520,20 @@ def pricing_page():
 def hero():
     st.markdown('<div class="hero"><div class="hero-kicker">PERSONAL LIFE OPERATING SYSTEM</div><h1>One workspace. Your entire life.</h1><p>Four dimensions. One direction. Make every day count.</p></div>', unsafe_allow_html=True)
 
+
+def render_footer():
+    st.divider()
+    st.markdown(
+        """<div style="text-align:center;padding:14px 8px 24px;color:#aebbd5;font-size:13px;line-height:1.8">
+        <strong style="color:#e8edff">✦ LIFE OS</strong> · One workspace. Your entire life.<br>
+        <a href="https://github.com/rishurajput962567-stack/life-os/blob/main/PRIVACY.md" target="_blank" style="color:#b9d7ff">Privacy notice</a>
+        &nbsp;·&nbsp;
+        <a href="https://github.com/rishurajput962567-stack/life-os/issues" target="_blank" style="color:#b9d7ff">Support</a><br>
+        <span style="color:#8492b2">Early beta · Finance entries are manual · No bank connection</span>
+        </div>""",
+        unsafe_allow_html=True,
+    )
+
 if "token" not in st.session_state: st.session_state.token = None
 if "user" not in st.session_state: st.session_state.user = None
 
@@ -578,6 +592,7 @@ if not st.session_state.token:
     st.markdown("[Privacy notice](https://github.com/rishurajput962567-stack/life-os/blob/main/PRIVACY.md) · [Support](https://github.com/rishurajput962567-stack/life-os/issues)")
     st.divider()
     pricing_page()
+    render_footer()
     st.stop()
 
 with st.sidebar:
@@ -922,3 +937,6 @@ elif page == "Account":
                 st.session_state.pop("delete_account_confirmation_text", None)
                 st.session_state["flash_message"] = "Your LIFE OS account and associated data were deleted."
                 st.rerun()
+
+
+render_footer()
