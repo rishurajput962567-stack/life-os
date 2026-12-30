@@ -109,6 +109,20 @@ def test_goal_task_habit_journal_finance_lifecycle():
     assert len(exported.json()["goals"]) == 1
     assert len(exported.json()["tasks"]) == 1
 
+    workout = client.post("/body/workouts", headers=headers, json={
+        "workout_date": "2030-01-02", "exercise": "Deadlift", "sets": 3, "reps": 5, "weight_kg": 60
+    })
+    skill = client.post("/career/skills", headers=headers, json={"name": "SQL", "level": 2})
+    budget = client.post("/finance/budgets", headers=headers, json={"month": "2030-01", "category": "Food", "limit_amount": 3000})
+    savings = client.post("/finance/savings", headers=headers, json={"title": "Laptop", "target_amount": 50000, "saved_amount": 5000})
+    assert workout.status_code == 201 and skill.status_code == 201
+    assert budget.status_code == 201 and savings.status_code == 201
+    exported = client.get("/account/export", headers=headers)
+    assert len(exported.json()["workouts"]) == 1
+    assert len(exported.json()["career_skills"]) == 1
+    assert len(exported.json()["monthly_budgets"]) == 1
+    assert len(exported.json()["savings_goals"]) == 1
+
     assert client.delete(f"/finance/transactions/{transaction.json()['id']}", headers=headers).status_code == 200
     assert client.delete(f"/journal/{journal.json()['id']}", headers=headers).status_code == 200
     assert client.delete(f"/habits/{habit_id}", headers=headers).status_code == 200
