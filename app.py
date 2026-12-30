@@ -6,7 +6,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 API = os.getenv("LIFE_OS_API_URL", "https://life-os-api-production-8f5412c1.up.railway.app").rstrip("/")
-st.set_page_config(page_title="LIFE OS", page_icon="✦", layout="wide", initial_sidebar_state="auto")
+st.set_page_config(page_title="LIFE OS | Goals, Habits, Career & Finance", page_icon="✦", layout="wide", initial_sidebar_state="auto")
 
 st.markdown("""
 <style>
@@ -319,7 +319,7 @@ def pricing_page():
     st.caption("Prices are proposed. Test-mode payments must be fully verified before live keys are enabled. Paid features must be delivered before public charging.")
 
 def hero():
-    st.markdown('<div class="hero"><div class="hero-kicker">PERSONAL AI OPERATING SYSTEM</div><h1>One AI. Your Entire Life.</h1><p>Four dimensions. One direction. Make every day count.</p></div>', unsafe_allow_html=True)
+    st.markdown('<div class="hero"><div class="hero-kicker">PERSONAL LIFE OPERATING SYSTEM</div><h1>One workspace. Your entire life.</h1><p>Four dimensions. One direction. Make every day count.</p></div>', unsafe_allow_html=True)
 
 if "token" not in st.session_state: st.session_state.token = None
 if "user" not in st.session_state: st.session_state.user = None
