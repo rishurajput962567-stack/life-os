@@ -43,5 +43,7 @@ jobs:
           cache-dependency-path: api/requirements-dev.txt
       - name: Install test dependencies
         run: pip install -r requirements-dev.txt
+      - name: Smoke-test Alembic on a fresh SQLite database
+        run: DATABASE_URL=sqlite:///./life_os_migration_test.sqlite alembic upgrade head
       - name: Run API regression suite
         run: pytest -q
