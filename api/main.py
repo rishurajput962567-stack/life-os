@@ -92,6 +92,18 @@ class HabitCheckin(Base):
     checkin_date: Mapped[str] = mapped_column(String(10))
     done: Mapped[bool] = mapped_column(Boolean, default=True)
 
+class WorkoutLog(Base):
+    __tablename__ = "workout_logs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    workout_date: Mapped[str] = mapped_column(String(10), index=True)
+    exercise: Mapped[str] = mapped_column(String(120))
+    sets: Mapped[Optional[int]] = mapped_column(nullable=True)
+    reps: Mapped[Optional[int]] = mapped_column(nullable=True)
+    weight_kg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    duration_minutes: Mapped[Optional[int]] = mapped_column(nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+
 class JournalEntry(Base):
     __tablename__ = "journal_entries"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -212,6 +224,24 @@ class HabitIn(BaseModel):
 class CheckinIn(BaseModel):
     checkin_date: str
     done: bool = True
+
+class WorkoutIn(BaseModel):
+    workout_date: str
+    exercise: str = Field(min_length=1, max_length=120)
+    sets: Optional[int] = Field(default=None, ge=1, le=100)
+    reps: Optional[int] = Field(default=None, ge=1, le=1000)
+    weight_kg: Optional[float] = Field(default=None, ge=0, le=2000)
+    duration_minutes: Optional[int] = Field(default=None, ge=1, le=1440)
+    notes: Optional[str] = Field(default=None, max_length=500)
+
+class WorkoutUpdate(BaseModel):
+    workout_date: Optional[str] = None
+    exercise: Optional[str] = Field(default=None, min_length=1, max_length=120)
+    sets: Optional[int] = Field(default=None, ge=1, le=100)
+    reps: Optional[int] = Field(default=None, ge=1, le=1000)
+    weight_kg: Optional[float] = Field(default=None, ge=0, le=2000)
+    duration_minutes: Optional[int] = Field(default=None, ge=1, le=1440)
+    notes: Optional[str] = Field(default=None, max_length=500)
 
 class JournalIn(BaseModel):
     entry_date: str
@@ -503,6 +533,35 @@ def list_habit_checkins(habit_id: int, user: User = Depends(get_current_user), d
     if not habit: raise HTTPException(404, "Habit not found")
     items = db.scalars(select(HabitCheckin).where(HabitCheckin.habit_id == habit_id, HabitCheckin.user_id == user.id).order_by(HabitCheckin.checkin_date.desc())).all()
     return [{"date": x.checkin_date, "done": x.done} for x in items]
+
+@app.get("/body/workouts")
+def list_workouts(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    items = db.scalars(select(WorkoutLog).where(WorkoutLog.user_id == user.id).order_by(WorkoutLog.workout_date.desc(), WorkoutLog.id.desc())).all()
+    return [{"id": x.id, "workout_date": x.workout_date, "exercise": x.exercise, "sets": x.sets, "reps": x.reps, "weight_kg": x.weight_kg, "duration_minutes": x.duration_minutes, "notes": x.notes} for x in items]
+
+@app.post("/body/workouts", status_code=201)
+def create_workout(data: WorkoutIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = WorkoutLog(user_id=user.id, workout_date=validate_iso_date(data.workout_date, "workout_date", required=True), exercise=clean_required(data.exercise, "Exercise", 120), sets=data.sets, reps=data.reps, weight_kg=data.weight_kg, duration_minutes=data.duration_minutes, notes=data.notes)
+    db.add(item); db.commit(); db.refresh(item)
+    return {"id": item.id, "workout_date": item.workout_date, "exercise": item.exercise, "sets": item.sets, "reps": item.reps, "weight_kg": item.weight_kg, "duration_minutes": item.duration_minutes, "notes": item.notes}
+
+@app.patch("/body/workouts/{workout_id}")
+def update_workout(workout_id: int, data: WorkoutUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = db.scalar(select(WorkoutLog).where(WorkoutLog.id == workout_id, WorkoutLog.user_id == user.id))
+    if not item: raise HTTPException(404, "Workout not found")
+    changes = data.model_dump(exclude_unset=True)
+    if "workout_date" in changes: changes["workout_date"] = validate_iso_date(changes["workout_date"], "workout_date", required=True)
+    if changes.get("exercise") is not None: changes["exercise"] = clean_required(changes["exercise"], "Exercise", 120)
+    for key, value in changes.items(): setattr(item, key, value)
+    db.commit()
+    return {"id": item.id, "workout_date": item.workout_date, "exercise": item.exercise, "sets": item.sets, "reps": item.reps, "weight_kg": item.weight_kg, "duration_minutes": item.duration_minutes, "notes": item.notes}
+
+@app.delete("/body/workouts/{workout_id}")
+def delete_workout(workout_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = db.scalar(select(WorkoutLog).where(WorkoutLog.id == workout_id, WorkoutLog.user_id == user.id))
+    if not item: raise HTTPException(404, "Workout not found")
+    db.delete(item); db.commit()
+    return {"deleted": True}
 
 @app.patch("/journal/{entry_id}")
 def update_journal(entry_id: int, data: JournalUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
