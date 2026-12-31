@@ -33,6 +33,58 @@ def new_account():
     return email, {"Authorization": f"Bearer {login.json()['access_token']}"}
 
 
+
+
+def test_life_module_record_crud_validation_and_user_isolation():
+    _, owner_headers = new_account()
+    _, other_headers = new_account()
+
+    unauthenticated = client.get("/modules")
+    assert unauthenticated.status_code == 401
+
+    created = client.post("/modules", headers=owner_headers, json={
+        "module_key": "competitions",
+        "title": "Apply to hackathon",
+        "description": "Prepare demo and submit application",
+        "status": "in_progress",
+        "due_date": "2030-03-10",
+        "details": {"url": "https://example.com", "priority": "high"},
+    })
+    assert created.status_code == 201, created.text
+    record_id = created.json()["id"]
+    assert created.json()["details"]["priority"] == "high"
+
+    assert client.get("/modules", headers=owner_headers).json()[0]["id"] == record_id
+    assert client.get("/modules", headers=owner_headers, params={"module_key": "competitions"}).json()[0]["title"] == "Apply to hackathon"
+    assert client.get("/modules", headers=other_headers).json() == []
+    assert client.patch(f"/modules/{record_id}", headers=other_headers, json={"title": "Hijack"}).status_code == 404
+    assert client.delete(f"/modules/{record_id}", headers=other_headers).status_code == 404
+
+    updated = client.patch(f"/modules/{record_id}", headers=owner_headers, json={
+        "title": "Submit hackathon application", "status": "completed"
+    })
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["title"] == "Submit hackathon application"
+    assert updated.json()["status"] == "completed"
+
+    assert client.post("/modules", headers=owner_headers, json={
+        "module_key": "unknown", "title": "Invalid module"
+    }).status_code == 422
+    assert client.post("/modules", headers=owner_headers, json={
+        "module_key": "journal", "title": "   "
+    }).status_code == 422
+    assert client.post("/modules", headers=owner_headers, json={
+        "module_key": "journal", "title": "Bad date", "due_date": "2030-3-1"
+    }).status_code == 422
+
+    exported = client.get("/account/export", headers=owner_headers)
+    assert exported.status_code == 200
+    assert exported.json()["module_records"][0]["id"] == record_id
+    assert client.delete(f"/modules/{record_id}", headers=owner_headers).status_code == 200
+    assert client.get("/modules", headers=owner_headers).json() == []
+
+
+
 def test_health_and_public_billing():
     health = client.get("/health")
     assert health.status_code == 200
