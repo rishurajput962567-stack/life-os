@@ -611,7 +611,7 @@ with st.sidebar:
     st.markdown("## ✦ LIFE OS")
     st.caption(f"Welcome, {st.session_state.user.get('name','Builder')}")
     st.markdown("[Privacy & support](https://github.com/rishurajput962567-stack/life-os/blob/main/PRIVACY.md)")
-    page = st.radio("Workspace", ["Overview", "Mind", "Body", "Career", "Finance", "Goal Planner", "Weekly Review", "Pricing", "Account"], key="workspace_nav")
+    page = st.radio("Workspace", ["Overview", "Mind", "Body", "Career", "Finance", "Life Modules", "Goal Planner", "Weekly Review", "Pricing", "Account"], key="workspace_nav")
     if st.button("Log out", use_container_width=True):
         result = api("POST", "/auth/logout")
         if result is not None:
@@ -1052,6 +1052,49 @@ elif page == "Finance":
         if z.button("Delete",key=f'fin_task_del_{t["id"]}'):
             result=api("DELETE",f'/tasks/{t["id"]}')
             if result is not None: st.rerun()
+
+elif page == "Life Modules":
+    st.header("🧭 LIFE OS · 25-module workspace")
+    st.caption("Manage work, growth, relationships and personal life in one private place.")
+    groups = {
+        "WORK": [("competitions","🏆 Competitions"),("opportunities","💼 Opportunities"),("projects","🚀 Projects"),("learning","📚 Learning"),("skills","🧩 Skills")],
+        "BUILD": [("goals","🎯 Goals"),("habits","✅ Habits"),("exercise","💪 Exercise"),("books","📖 Books"),("hobbies","🎨 Hobbies"),("focus","🧠 Focus")],
+        "CONNECT": [("people","🤝 People"),("call_log","📞 Call Log"),("events","🗓️ Events"),("content","📣 Content"),("socials","🌐 Socials")],
+        "YOU": [("ai_coach","✨ AI Coach"),("journal","📓 Journal"),("medical","🩺 Medical"),("weekly_review","📊 Weekly Review"),("wins","🏅 Wins"),("profile","👤 Profile")]
+    }
+    group = st.selectbox("Area", list(groups))
+    chosen = st.selectbox("Module", groups[group], format_func=lambda x:x[1], key="life_module_picker")
+    key, label = chosen
+    st.subheader(label)
+    with st.form("module_create_" + key, clear_on_submit=True):
+        title = st.text_input("Title")
+        description = st.text_area("Notes, links, next steps or takeaways")
+        c1,c2 = st.columns(2)
+        status_value = c1.selectbox("Status", ["active","in_progress","completed","paused","archived"])
+        due = c2.date_input("Date (optional)", value=None)
+        extra = st.text_input("Extra detail (optional)")
+        if st.form_submit_button("Save record", use_container_width=True):
+            if title.strip():
+                payload = {"module_key":key,"title":title.strip(),"description":description.strip() or None,"status":status_value,"due_date":str(due) if due else None,"details":{"extra":extra.strip()} if extra.strip() else {}}
+                if api("POST","/modules",payload) is not None: st.rerun()
+            else: st.warning("Enter a title first.")
+    records = api("GET","/modules",params={"module_key":key}) or []
+    st.caption(f"{len(records)} saved records")
+    for item in records:
+        with st.expander(item["title"] + " · " + item["status"]):
+            st.write(item.get("description") or "No notes added.")
+            if item.get("due_date"): st.caption("Date: " + item["due_date"])
+            extra_value = (item.get("details") or {}).get("extra")
+            if extra_value: st.caption("Extra: " + extra_value)
+            with st.form("module_edit_" + str(item["id"])):
+                new_title = st.text_input("Title", value=item["title"])
+                new_description = st.text_area("Notes", value=item.get("description") or "")
+                statuses = ["active","in_progress","completed","paused","archived"]
+                new_status = st.selectbox("Status", statuses, index=statuses.index(item["status"]) if item["status"] in statuses else 0)
+                if st.form_submit_button("Update record"):
+                    if api("PATCH",f'/modules/{item["id"]}',{"title":new_title.strip(),"description":new_description,"status":new_status}) is not None: st.rerun()
+            if st.button("Delete record", key="module_delete_" + str(item["id"])):
+                if api("DELETE",f'/modules/{item["id"]}') is not None: st.rerun()
 
 elif page == "Goal Planner":
     st.header("✦ Goal-to-Action Planner")
