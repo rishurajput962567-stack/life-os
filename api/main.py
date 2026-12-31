@@ -152,6 +152,18 @@ class Transaction(Base):
     transaction_date: Mapped[str] = mapped_column(String(10))
 
 
+class ModuleRecord(Base):
+    __tablename__ = "module_records"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    module_key: Mapped[str] = mapped_column(String(40), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(30), default="active")
+    due_date: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    details_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
 class BillingSubscription(Base):
     __tablename__ = "billing_subscriptions"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -222,6 +234,23 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
     if not user:
         raise HTTPException(status_code=401, detail="User not found")
     return user
+
+MODULE_KEYS = {"competitions","opportunities","projects","learning","skills","goals","habits","exercise","books","hobbies","focus","people","call_log","events","content","socials","ai_coach","journal","medical","weekly_review","wins","profile"}
+
+class ModuleRecordIn(BaseModel):
+    module_key: str = Field(min_length=2, max_length=40)
+    title: str = Field(min_length=1, max_length=200)
+    description: Optional[str] = Field(default=None, max_length=5000)
+    status: str = Field(default="active", max_length=30)
+    due_date: Optional[str] = None
+    details: dict = Field(default_factory=dict)
+
+class ModuleRecordUpdate(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    description: Optional[str] = Field(default=None, max_length=5000)
+    status: Optional[str] = Field(default=None, max_length=30)
+    due_date: Optional[str] = None
+    details: Optional[dict] = None
 
 class RegisterIn(BaseModel):
     name: str = Field(min_length=1, max_length=100)
@@ -348,6 +377,42 @@ def health():
     with engine.connect() as connection:
         connection.execute(select(1))
     return {"status": "ok", "service": "life-os-api", "dimensions": ["mind", "body", "career", "finance"]}
+
+@app.get("/modules")
+def list_module_records(module_key: Optional[str] = None, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    query = select(ModuleRecord).where(ModuleRecord.user_id == user.id)
+    if module_key:
+        if module_key not in MODULE_KEYS: raise HTTPException(422, "Unknown LIFE OS module")
+        query = query.where(ModuleRecord.module_key == module_key)
+    items = db.scalars(query.order_by(ModuleRecord.created_at.desc(), ModuleRecord.id.desc())).all()
+    return [{"id": x.id, "module_key": x.module_key, "title": x.title, "description": x.description, "status": x.status, "due_date": x.due_date, "details": json.loads(x.details_json or "{}"), "created_at": x.created_at.isoformat()} for x in items]
+
+@app.post("/modules", status_code=201)
+def create_module_record(data: ModuleRecordIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if data.module_key not in MODULE_KEYS: raise HTTPException(422, "Unknown LIFE OS module")
+    item = ModuleRecord(user_id=user.id, module_key=data.module_key, title=clean_required(data.title, "Title", 200), description=data.description, status=clean_required(data.status, "Status", 30), due_date=validate_iso_date(data.due_date, "due_date"), details_json=json.dumps(data.details, ensure_ascii=False))
+    db.add(item); db.commit(); db.refresh(item)
+    return {"id": item.id, "module_key": item.module_key, "title": item.title, "description": item.description, "status": item.status, "due_date": item.due_date, "details": data.details, "created_at": item.created_at.isoformat()}
+
+@app.patch("/modules/{record_id}")
+def update_module_record(record_id: int, data: ModuleRecordUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = db.scalar(select(ModuleRecord).where(ModuleRecord.id == record_id, ModuleRecord.user_id == user.id))
+    if not item: raise HTTPException(404, "Module record not found")
+    changes = data.model_dump(exclude_unset=True)
+    if changes.get("title") is not None: item.title = clean_required(changes["title"], "Title", 200)
+    if changes.get("status") is not None: item.status = clean_required(changes["status"], "Status", 30)
+    if "description" in changes: item.description = changes["description"]
+    if "due_date" in changes: item.due_date = validate_iso_date(changes["due_date"], "due_date")
+    if "details" in changes: item.details_json = json.dumps(changes["details"] or {}, ensure_ascii=False)
+    db.commit(); db.refresh(item)
+    return {"id": item.id, "module_key": item.module_key, "title": item.title, "description": item.description, "status": item.status, "due_date": item.due_date, "details": json.loads(item.details_json or "{}")}
+
+@app.delete("/modules/{record_id}")
+def delete_module_record(record_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    item = db.scalar(select(ModuleRecord).where(ModuleRecord.id == record_id, ModuleRecord.user_id == user.id))
+    if not item: raise HTTPException(404, "Module record not found")
+    db.delete(item); db.commit()
+    return {"deleted": True}
 
 @app.post("/auth/register", status_code=201)
 def register(data: RegisterIn, db: Session = Depends(get_db)):
@@ -830,6 +895,7 @@ def export_account_data(user: User = Depends(get_current_user), db: Session = De
     budgets = db.scalars(select(MonthlyBudget).where(MonthlyBudget.user_id == user.id).order_by(MonthlyBudget.month)).all()
     savings = db.scalars(select(SavingsGoal).where(SavingsGoal.user_id == user.id).order_by(SavingsGoal.id)).all()
     subscriptions = db.scalars(select(BillingSubscription).where(BillingSubscription.user_id == user.id).order_by(BillingSubscription.id)).all()
+    module_records = db.scalars(select(ModuleRecord).where(ModuleRecord.user_id == user.id).order_by(ModuleRecord.id)).all()
     return {
         "exported_at": datetime.now(timezone.utc).isoformat(),
         "profile": {"name": user.name, "email": user.email},
@@ -844,6 +910,7 @@ def export_account_data(user: User = Depends(get_current_user), db: Session = De
         "monthly_budgets": [{"id": x.id, "month": x.month, "category": x.category, "limit_amount": x.limit_amount} for x in budgets],
         "savings_goals": [{"id": x.id, "title": x.title, "target_amount": x.target_amount, "saved_amount": x.saved_amount, "target_date": x.target_date} for x in savings],
         "subscriptions": [{"plan_code": x.plan_code, "status": x.status, "created_at": x.created_at.isoformat()} for x in subscriptions],
+        "module_records": [{"id": x.id, "module_key": x.module_key, "title": x.title, "description": x.description, "status": x.status, "due_date": x.due_date, "details": json.loads(x.details_json or "{}")} for x in module_records],
     }
 
 
@@ -851,7 +918,7 @@ def export_account_data(user: User = Depends(get_current_user), db: Session = De
 def delete_account(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Permanently delete the authenticated user's account and all associated personal data."""
     user_id = user.id
-    for model in (WorkoutLog, CareerSkill, MonthlyBudget, SavingsGoal, HabitCheckin, JournalEntry, Transaction, Task, Habit, Goal, BillingSubscription, SessionToken):
+    for model in (ModuleRecord, WorkoutLog, CareerSkill, MonthlyBudget, SavingsGoal, HabitCheckin, JournalEntry, Transaction, Task, Habit, Goal, BillingSubscription, SessionToken):
         db.query(model).filter(model.user_id == user_id).delete(synchronize_session=False)
     db.delete(user)
     db.commit()
