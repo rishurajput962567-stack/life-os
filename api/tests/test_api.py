@@ -255,6 +255,8 @@ def test_account_deletion_removes_user_data_and_invalidates_session():
         "title": "Emergency fund", "target_amount": 10000
     }).status_code == 201
 
+    assert client.post("/modules", headers=headers, json={"module_key":"wins","title":"Module data to delete"}).status_code == 201
+
     deleted = client.delete("/account", headers=headers)
     assert deleted.status_code == 200, deleted.text
     assert deleted.json() == {"deleted": True}
