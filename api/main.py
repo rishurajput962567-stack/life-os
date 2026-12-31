@@ -895,6 +895,7 @@ def export_account_data(user: User = Depends(get_current_user), db: Session = De
     budgets = db.scalars(select(MonthlyBudget).where(MonthlyBudget.user_id == user.id).order_by(MonthlyBudget.month)).all()
     savings = db.scalars(select(SavingsGoal).where(SavingsGoal.user_id == user.id).order_by(SavingsGoal.id)).all()
     subscriptions = db.scalars(select(BillingSubscription).where(BillingSubscription.user_id == user.id).order_by(BillingSubscription.id)).all()
+    module_records = db.scalars(select(ModuleRecord).where(ModuleRecord.user_id == user.id).order_by(ModuleRecord.id)).all()
     return {
         "exported_at": datetime.now(timezone.utc).isoformat(),
         "profile": {"name": user.name, "email": user.email},
@@ -909,6 +910,7 @@ def export_account_data(user: User = Depends(get_current_user), db: Session = De
         "monthly_budgets": [{"id": x.id, "month": x.month, "category": x.category, "limit_amount": x.limit_amount} for x in budgets],
         "savings_goals": [{"id": x.id, "title": x.title, "target_amount": x.target_amount, "saved_amount": x.saved_amount, "target_date": x.target_date} for x in savings],
         "subscriptions": [{"plan_code": x.plan_code, "status": x.status, "created_at": x.created_at.isoformat()} for x in subscriptions],
+        "module_records": [{"id": x.id, "module_key": x.module_key, "title": x.title, "description": x.description, "status": x.status, "due_date": x.due_date, "details": json.loads(x.details_json or "{}")} for x in module_records],
     }
 
 
