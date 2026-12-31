@@ -795,3 +795,27 @@ def test_all_private_dimension_routes_require_authentication():
     for path in private_get_routes:
         response = client.get(path)
         assert response.status_code == 401, (path, response.status_code, response.text)
+
+
+def test_cors_allows_only_configured_frontend_origins():
+    allowed = client.options(
+        "/auth/login",
+        headers={
+            "Origin": "https://life-os-production-fa7393c1.up.railway.app",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+    assert allowed.status_code == 200, allowed.text
+    assert allowed.headers["access-control-allow-origin"] == "https://life-os-production-fa7393c1.up.railway.app"
+
+    untrusted = client.options(
+        "/auth/login",
+        headers={
+            "Origin": "https://untrusted.example",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+    assert untrusted.status_code == 400
+    assert "access-control-allow-origin" not in untrusted.headers
