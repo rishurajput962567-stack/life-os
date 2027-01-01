@@ -363,6 +363,115 @@ html, body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition:none !important; animation:none !important; scroll-behavior:auto !important; }
 }
+
+/* LIFE OS visual system — editorial, restrained and deliberately human.
+   Deep ink surfaces, precise borders, calm accent colour and consistent rhythm. */
+:root {
+  --life-bg:#080d18;
+  --life-surface:#111b30;
+  --life-surface-raised:#172440;
+  --life-border:rgba(163,181,224,.16);
+  --life-text:#f4f6fc;
+  --life-muted:#9eabc4;
+  --life-accent:#8ea5ff;
+}
+.stApp {
+  background:
+    radial-gradient(ellipse at 78% 3%, rgba(65,83,145,.19), transparent 34%),
+    radial-gradient(ellipse at 7% 38%, rgba(40,67,111,.14), transparent 36%),
+    linear-gradient(155deg,#0b1222 0%,#080d18 58%,#0c1324 100%) !important;
+}
+.stMainBlockContainer { max-width:1240px !important; padding-top:2rem !important; }
+.hero {
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  min-height:190px;
+  padding:34px 38px !important;
+  margin:0 0 26px !important;
+  border:1px solid rgba(166,185,239,.19) !important;
+  border-radius:26px !important;
+  background:
+    radial-gradient(circle at 84% 48%,rgba(126,145,255,.23),transparent 20%),
+    radial-gradient(circle at 92% 12%,rgba(151,116,255,.16),transparent 24%),
+    linear-gradient(112deg,rgba(28,43,78,.97),rgba(15,24,46,.96) 62%,rgba(22,27,57,.94)) !important;
+  box-shadow:0 24px 70px rgba(0,0,0,.28), inset 0 1px rgba(255,255,255,.04) !important;
+}
+.hero:after {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  width:190px;height:190px;
+  right:7%;top:50%;
+  transform:translateY(-50%);
+  border-radius:50%;
+  border:1px solid rgba(177,190,255,.22);
+  box-shadow:0 0 0 17px rgba(145,163,255,.035),0 0 0 36px rgba(145,163,255,.025),inset 0 0 45px rgba(139,154,255,.12);
+  background:radial-gradient(circle at 38% 35%,rgba(183,194,255,.22),rgba(76,91,166,.09) 42%,transparent 70%);
+  pointer-events:none;
+}
+.hero-kicker { color:#b7c5ff !important; letter-spacing:.2em !important; font-size:10px !important; }
+.hero h1 { max-width:700px; font-size:clamp(32px,4vw,50px) !important; line-height:1.08 !important; font-weight:600 !important; }
+.hero p { max-width:600px; color:#c1cbe0 !important; font-size:15px !important; margin-top:9px !important; }
+.dimension {
+  position:relative;
+  overflow:hidden;
+  min-height:132px !important;
+  padding:21px !important;
+  border-radius:19px !important;
+  border:1px solid rgba(166,185,239,.17) !important;
+  background:linear-gradient(145deg,rgba(28,43,74,.92),rgba(14,23,43,.98)) !important;
+  box-shadow:0 12px 32px rgba(0,0,0,.18),inset 0 1px rgba(255,255,255,.035) !important;
+}
+.dimension:after {
+  content:"";
+  position:absolute;right:-35px;top:-52px;width:125px;height:125px;
+  border-radius:50%;border:1px solid rgba(161,178,255,.13);
+  box-shadow:0 0 0 13px rgba(161,178,255,.025),0 0 0 28px rgba(161,178,255,.018);
+  pointer-events:none;
+}
+.dimension b { display:inline-block; font-size:18px !important; letter-spacing:-.02em; margin-bottom:9px; }
+.dimension small { display:block; color:#b7c3dc !important; font-size:12px !important; line-height:1.55; }
+div[data-testid="stMetric"] {
+  border-radius:17px !important;
+  border:1px solid var(--life-border) !important;
+  background:linear-gradient(150deg,rgba(26,40,69,.94),rgba(14,23,43,.98)) !important;
+  box-shadow:0 12px 28px rgba(0,0,0,.16) !important;
+}
+[data-testid="stVerticalBlockBorderWrapper"] {
+  border-radius:18px !important;
+  box-shadow:0 12px 30px rgba(0,0,0,.13) !important;
+}
+.stApp [data-testid="stTabs"] button[aria-selected="true"] {
+  color:#fff !important;
+  border-bottom-color:#9eafff !important;
+}
+.stApp div.stButton>button,.stApp div.stFormSubmitButton>button {
+  background:linear-gradient(120deg,#647cf4,#8170dc) !important;
+  border:1px solid rgba(191,201,255,.4) !important;
+  box-shadow:0 7px 20px rgba(74,91,190,.2) !important;
+}
+[data-testid="stSidebar"] {
+  background:linear-gradient(180deg,#101a30,#0b1222) !important;
+  border-right:1px solid rgba(163,181,224,.13) !important;
+}
+[data-testid="stSidebar"] [data-testid="stRadio"] label {
+  border-radius:10px;padding:7px 9px;transition:background .18s ease;
+}
+[data-testid="stSidebar"] [data-testid="stRadio"] label:hover {
+  background:rgba(145,163,255,.09);
+}
+.stApp h1,.stApp h2,.stApp h3 { letter-spacing:-.035em !important; }
+.stApp [data-testid="stCaptionContainer"] { color:#aab7d0 !important; }
+@media(max-width:640px) {
+  .stMainBlockContainer { padding-top:1rem !important; }
+  .hero { min-height:155px;padding:22px 19px !important;border-radius:19px !important; }
+  .hero:after { width:112px;height:112px;right:-20px;opacity:.65; }
+  .hero h1 { max-width:82%;font-size:29px !important; }
+  .hero p { max-width:82%;font-size:13px !important; }
+  .dimension { min-height:118px !important;padding:16px !important; }
+}
+
 </style>
 """, unsafe_allow_html=True)
 
@@ -530,7 +639,7 @@ def pricing_page():
     st.caption("Prices are proposed. Test-mode payments must be fully verified before live keys are enabled. Paid features must be delivered before public charging.")
 
 def hero():
-    st.markdown('<div class="hero"><div class="hero-kicker">PERSONAL LIFE OPERATING SYSTEM</div><h1>One workspace. Your entire life.</h1><p>Four dimensions. One direction. Make every day count.</p></div>', unsafe_allow_html=True)
+    st.markdown('<div class="hero"><div class="hero-kicker">A CLEARER WAY TO RUN YOUR LIFE</div><h1>Make room for what matters.</h1><p>Bring your goals, routines, work and money into one considered workspace.</p></div>', unsafe_allow_html=True)
 
 
 def render_footer():
