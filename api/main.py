@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from pwdlib import PasswordHash
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, String, Text, create_engine, select, func
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, case, create_engine, select, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker, Session
 from sqlalchemy.exc import IntegrityError
 
@@ -182,6 +182,14 @@ class BillingWebhookEvent(Base):
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 
+class RateLimitBucket(Base):
+    """Shared database-backed auth rate-limit counters for multi-replica deployments."""
+    __tablename__ = "rate_limit_buckets"
+    bucket_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    window_started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    request_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
 app = FastAPI(title="LIFE OS API", version="0.2.0", description="Personal operating system across Mind, Body, Career and Finance.")
 # The frontend calls the API from its embedded checkout frame. Keep browser origins
 # explicit; bearer-token auth does not require cookie credentials.
@@ -219,6 +227,58 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+def enforce_auth_rate_limit(request: Request, db: Session = Depends(get_db)):
+    """Apply atomic, shared auth limits without trusting forwarded client-IP headers."""
+    if os.getenv("LIFE_OS_RATE_LIMIT_ENABLED", "true").lower() in {"0", "false", "no"}:
+        return
+    policies = {
+        "/auth/login": (8, 15 * 60),
+        "/auth/register": (5, 60 * 60),
+    }
+    policy = policies.get(request.url.path)
+    if not policy:
+        return
+    limit, window_seconds = policy
+    client_host = request.client.host if request.client else "unknown"
+    bucket_key = digest(f"{request.url.path}:{client_host}")
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(seconds=window_seconds)
+
+    # Use database-native UPSERT so all Railway replicas share one atomic counter.
+    if engine.dialect.name == "sqlite":
+        from sqlalchemy.dialects.sqlite import insert as dialect_insert
+    elif engine.dialect.name == "postgresql":
+        from sqlalchemy.dialects.postgresql import insert as dialect_insert
+    else:
+        raise HTTPException(503, "Authentication rate limiting is unavailable")
+
+    reset_window = RateLimitBucket.window_started_at <= cutoff
+    statement = dialect_insert(RateLimitBucket).values(
+        bucket_key=bucket_key, window_started_at=now, request_count=1
+    ).on_conflict_do_update(
+        index_elements=[RateLimitBucket.bucket_key],
+        set_={
+            "window_started_at": case((reset_window, now), else_=RateLimitBucket.window_started_at),
+            "request_count": case((reset_window, 1), else_=RateLimitBucket.request_count + 1),
+        },
+    ).returning(RateLimitBucket.request_count, RateLimitBucket.window_started_at)
+    try:
+        count, window_started_at = db.execute(statement).one()
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise HTTPException(503, "Authentication rate limiting is temporarily unavailable")
+    if count > limit:
+        if window_started_at.tzinfo is None:
+            window_started_at = window_started_at.replace(tzinfo=timezone.utc)
+        retry_after = max(1, int(window_seconds - (now - window_started_at).total_seconds()))
+        raise HTTPException(
+            status_code=429,
+            detail="Too many authentication attempts. Please try again later.",
+            headers={"Retry-After": str(retry_after)},
+        )
 
 def digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
@@ -414,7 +474,7 @@ def delete_module_record(record_id: int, user: User = Depends(get_current_user),
     db.delete(item); db.commit()
     return {"deleted": True}
 
-@app.post("/auth/register", status_code=201)
+@app.post("/auth/register", status_code=201, dependencies=[Depends(enforce_auth_rate_limit)])
 def register(data: RegisterIn, db: Session = Depends(get_db)):
     name = clean_required(data.name, "Name", 100)
     email = data.email.lower().strip()
@@ -430,7 +490,7 @@ def register(data: RegisterIn, db: Session = Depends(get_db)):
     db.refresh(user)
     return {"id": user.id, "name": user.name, "email": user.email}
 
-@app.post("/auth/login")
+@app.post("/auth/login", dependencies=[Depends(enforce_auth_rate_limit)])
 def login(data: LoginIn, db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(User.email == data.email.lower().strip()))
     stored_hash = user.password_hash if user else DUMMY_PASSWORD_HASH

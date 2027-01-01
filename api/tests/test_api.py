@@ -8,6 +8,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 # Keep the test database isolated from any developer or production database.
 os.environ["DATABASE_URL"] = "sqlite:///./life_os_test.sqlite"
+# Existing lifecycle tests intentionally disable auth throttling; a dedicated
+# test below enables it and verifies the real middleware dependency behavior.
+os.environ["LIFE_OS_RATE_LIMIT_ENABLED"] = "false"
 
 from fastapi.testclient import TestClient
 from main import app, Base, engine
@@ -947,3 +950,19 @@ def test_registration_normalizes_email_and_rejects_blank_name():
         "password": "TestPassword!234",
     })
     assert blank_name.status_code == 422
+
+
+def test_auth_rate_limit_returns_429_and_retry_after(monkeypatch):
+    monkeypatch.setenv("LIFE_OS_RATE_LIMIT_ENABLED", "true")
+    limited_client = TestClient(app, client=("192.0.2.44", 12345))
+    responses = [
+        limited_client.post("/auth/login", json={
+            "email": "missing-user@example.com",
+            "password": "WrongPassword!234",
+        })
+        for _ in range(9)
+    ]
+    assert all(response.status_code == 401 for response in responses[:8])
+    assert responses[8].status_code == 429
+    assert int(responses[8].headers["retry-after"]) > 0
+    monkeypatch.setenv("LIFE_OS_RATE_LIMIT_ENABLED", "false")
