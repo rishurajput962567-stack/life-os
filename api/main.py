@@ -235,7 +235,7 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
         raise HTTPException(status_code=401, detail="User not found")
     return user
 
-MODULE_KEYS = {"competitions","opportunities","projects","learning","skills","goals","habits","exercise","books","hobbies","focus","people","call_log","events","content","socials","ai_coach","journal","medical","weekly_review","wins","profile"}
+MODULE_KEYS = {"competitions","opportunities","projects","applications","learning","skills","goals","habits","exercise","nutrition","books","hobbies","focus","people","call_log","events","content","socials","ai_coach","journal","gratitude","medical","weekly_review","wins","profile"}
 
 class ModuleRecordIn(BaseModel):
     module_key: str = Field(min_length=2, max_length=40)

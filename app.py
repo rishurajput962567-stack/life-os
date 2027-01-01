@@ -1057,10 +1057,10 @@ elif page == "Life Modules":
     st.header("🧭 LIFE OS · 25-module workspace")
     st.caption("Manage work, growth, relationships and personal life in one private place.")
     groups = {
-        "WORK": [("competitions","🏆 Competitions"),("opportunities","💼 Opportunities"),("projects","🚀 Projects"),("learning","📚 Learning"),("skills","🧩 Skills")],
-        "BUILD": [("goals","🎯 Goals"),("habits","✅ Habits"),("exercise","💪 Exercise"),("books","📖 Books"),("hobbies","🎨 Hobbies"),("focus","🧠 Focus")],
+        "WORK": [("competitions","🏆 Competitions"),("opportunities","💼 Opportunities"),("projects","🚀 Projects"),("applications","📝 Applications"),("learning","📚 Learning"),("skills","🧩 Skills")],
+        "BUILD": [("goals","🎯 Goals"),("habits","✅ Habits"),("exercise","💪 Exercise"),("nutrition","🥗 Nutrition"),("books","📖 Books"),("hobbies","🎨 Hobbies"),("focus","🧠 Focus")],
         "CONNECT": [("people","🤝 People"),("call_log","📞 Call Log"),("events","🗓️ Events"),("content","📣 Content"),("socials","🌐 Socials")],
-        "YOU": [("ai_coach","✨ AI Coach"),("journal","📓 Journal"),("medical","🩺 Medical"),("weekly_review","📊 Weekly Review"),("wins","🏅 Wins"),("profile","👤 Profile")]
+        "YOU": [("ai_coach","✨ AI Coach"),("journal","📓 Journal"),("gratitude","🌻 Gratitude"),("medical","🩺 Medical"),("weekly_review","📊 Weekly Review"),("wins","🏅 Wins"),("profile","👤 Profile")]
     }
     group = st.selectbox("Area", list(groups))
     chosen = st.selectbox("Module", groups[group], format_func=lambda x:x[1], key="life_module_picker")
@@ -1086,13 +1086,23 @@ elif page == "Life Modules":
             if item.get("due_date"): st.caption("Date: " + item["due_date"])
             extra_value = (item.get("details") or {}).get("extra")
             if extra_value: st.caption("Extra: " + extra_value)
+            try:
+                existing_due_date = date.fromisoformat(item["due_date"]) if item.get("due_date") else None
+            except (TypeError, ValueError):
+                existing_due_date = None
             with st.form("module_edit_" + str(item["id"])):
                 new_title = st.text_input("Title", value=item["title"])
                 new_description = st.text_area("Notes", value=item.get("description") or "")
                 statuses = ["active","in_progress","completed","paused","archived"]
                 new_status = st.selectbox("Status", statuses, index=statuses.index(item["status"]) if item["status"] in statuses else 0)
+                new_due_date = st.date_input("Date (optional)", value=existing_due_date, key=f'module_due_{item["id"]}')
+                new_extra = st.text_input("Extra detail (optional)", value=(item.get("details") or {}).get("extra", ""), key=f'module_extra_{item["id"]}')
                 if st.form_submit_button("Update record"):
-                    if api("PATCH",f'/modules/{item["id"]}',{"title":new_title.strip(),"description":new_description,"status":new_status}) is not None: st.rerun()
+                    if new_title.strip():
+                        update_payload = {"title":new_title.strip(),"description":new_description,"status":new_status,"due_date":str(new_due_date) if new_due_date else None,"details":{"extra":new_extra.strip()} if new_extra.strip() else {}}
+                        if api("PATCH",f'/modules/{item["id"]}',update_payload) is not None: st.rerun()
+                    else:
+                        st.warning("Title cannot be empty.")
             if st.button("Delete record", key="module_delete_" + str(item["id"])):
                 if api("DELETE",f'/modules/{item["id"]}') is not None: st.rerun()
 
