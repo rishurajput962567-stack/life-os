@@ -472,6 +472,109 @@ div[data-testid="stMetric"] {
   .dimension { min-height:118px !important;padding:16px !important; }
 }
 
+
+/* Monochrome black finish — remove the blue/purple product palette. */
+:root {
+  --ink:#f2f2f2;
+  --muted:#a4a4a4;
+  --panel:rgba(18,18,18,.96);
+  --line:rgba(255,255,255,.12);
+  --life-bg:#050505;
+  --life-surface:#101010;
+  --life-surface-raised:#191919;
+  --life-border:rgba(255,255,255,.13);
+  --life-text:#f5f5f5;
+  --life-muted:#a4a4a4;
+  --life-accent:#d8d8d8;
+}
+.stApp {
+  background:radial-gradient(ellipse at 50% -20%,rgba(255,255,255,.055),transparent 48%),linear-gradient(180deg,#090909 0%,#050505 58%,#080808 100%) !important;
+  color:#f2f2f2 !important;
+}
+[data-testid="stSidebar"] {
+  background:linear-gradient(180deg,#101010,#070707) !important;
+  border-right:1px solid rgba(255,255,255,.10) !important;
+}
+.hero {
+  background:linear-gradient(125deg,#191919 0%,#101010 58%,#151515 100%) !important;
+  border:1px solid rgba(255,255,255,.13) !important;
+  box-shadow:0 24px 70px rgba(0,0,0,.48),inset 0 1px rgba(255,255,255,.045) !important;
+}
+.hero:after {
+  border-color:rgba(255,255,255,.12) !important;
+  box-shadow:0 0 0 17px rgba(255,255,255,.018),0 0 0 36px rgba(255,255,255,.012),inset 0 0 45px rgba(255,255,255,.045) !important;
+  background:radial-gradient(circle at 38% 35%,rgba(255,255,255,.10),rgba(255,255,255,.025) 42%,transparent 70%) !important;
+}
+.hero-kicker { color:#c4c4c4 !important; }
+.hero p { color:#bcbcbc !important; }
+.dimension {
+  background:linear-gradient(145deg,#1a1a1a,#101010) !important;
+  border-color:rgba(255,255,255,.12) !important;
+  box-shadow:0 12px 32px rgba(0,0,0,.36),inset 0 1px rgba(255,255,255,.025) !important;
+}
+.dimension:after {
+  border-color:rgba(255,255,255,.09) !important;
+  box-shadow:0 0 0 13px rgba(255,255,255,.012),0 0 0 28px rgba(255,255,255,.008) !important;
+}
+div[data-testid="stMetric"],
+[data-testid="stVerticalBlockBorderWrapper"],
+[data-testid="stVerticalBlockBorderWrapper"] > div,
+.stApp [data-testid="stContainer"] {
+  background:linear-gradient(145deg,#191919,#101010) !important;
+  border-color:rgba(255,255,255,.12) !important;
+  box-shadow:0 12px 30px rgba(0,0,0,.30) !important;
+}
+.stApp div.stButton>button,
+.stApp div.stFormSubmitButton>button,
+.stApp [data-testid="stButton"] button,
+.stApp [data-testid="stFormSubmitButton"] button {
+  background:linear-gradient(180deg,#303030,#202020) !important;
+  color:#fff !important;
+  -webkit-text-fill-color:#fff !important;
+  border:1px solid #555 !important;
+  box-shadow:0 6px 18px rgba(0,0,0,.28) !important;
+}
+.stApp div.stButton>button:hover,
+.stApp div.stFormSubmitButton>button:hover {
+  background:linear-gradient(180deg,#3a3a3a,#282828) !important;
+  border-color:#888 !important;
+}
+.stApp [data-testid="stButton"] button:disabled,
+.stApp [data-testid="stFormSubmitButton"] button:disabled {
+  background:#171717 !important;
+  border-color:#333 !important;
+  color:#888 !important;
+  -webkit-text-fill-color:#888 !important;
+}
+.stApp [data-testid="stTabs"] button[aria-selected="true"] {
+  color:#fff !important;
+  border-bottom-color:#d0d0d0 !important;
+}
+.stApp [data-baseweb="select"] > div,
+.stApp [data-testid="stDateInput"] > div,
+.stApp [data-testid="stNumberInput"] > div,
+.stApp input:not([type="checkbox"]):not([type="radio"]),
+.stApp textarea,
+.stApp select,
+.stApp [data-baseweb="input"],
+.stApp [data-baseweb="textarea"],
+.stApp [data-baseweb="base-input"] {
+  background-color:#141414 !important;
+  border-color:#484848 !important;
+  color:#f4f4f4 !important;
+  -webkit-text-fill-color:#f4f4f4 !important;
+}
+.stApp input:focus,.stApp textarea:focus { outline-color:#bdbdbd !important; }
+.stApp input::selection,.stApp textarea::selection { background:#666 !important;color:#fff !important; }
+.stApp [role="listbox"],.stApp [role="option"] { background:#171717 !important;color:#f4f4f4 !important; }
+.stApp [data-testid="stAlert"],.stApp [data-testid="stAlert"]>div,.stApp [role="alert"],.stApp [data-baseweb="notification"] {
+  background:linear-gradient(120deg,#1b1b1b,#111) !important;
+  border-color:#454545 !important;
+}
+.stApp [data-testid="stAlert"] svg,.stApp [role="alert"] svg { color:#d0d0d0 !important; }
+.stApp a { color:#d2d2d2 !important; }
+.stApp a:hover { color:#fff !important; }
+
 </style>
 """, unsafe_allow_html=True)
 
