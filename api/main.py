@@ -263,15 +263,17 @@ def enforce_auth_rate_limit(request: Request, db: Session = Depends(get_db)):
             "window_started_at": case((reset_window, now), else_=RateLimitBucket.window_started_at),
             "request_count": case((reset_window, 1), else_=RateLimitBucket.request_count + 1),
         },
-    ).returning(RateLimitBucket.request_count)
+    ).returning(RateLimitBucket.request_count, RateLimitBucket.window_started_at)
     try:
-        count = db.execute(statement).scalar_one()
+        count, window_started_at = db.execute(statement).one()
         db.commit()
     except Exception:
         db.rollback()
         raise HTTPException(503, "Authentication rate limiting is temporarily unavailable")
     if count > limit:
-        retry_after = max(1, int((window_seconds - (now - (now - timedelta(seconds=window_seconds))).total_seconds())))
+        if window_started_at.tzinfo is None:
+            window_started_at = window_started_at.replace(tzinfo=timezone.utc)
+        retry_after = max(1, int(window_seconds - (now - window_started_at).total_seconds()))
         raise HTTPException(
             status_code=429,
             detail="Too many authentication attempts. Please try again later.",
