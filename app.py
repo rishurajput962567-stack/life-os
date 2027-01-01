@@ -549,6 +549,16 @@ def render_footer():
 if "token" not in st.session_state: st.session_state.token = None
 if "user" not in st.session_state: st.session_state.user = None
 
+# Recover the profile when Streamlit restores a valid token but loses the user object.
+# Without this guard, the sidebar dereferences None and the workspace crashes.
+if st.session_state.token and not isinstance(st.session_state.user, dict):
+    recovered_user = api("GET", "/me")
+    if recovered_user:
+        st.session_state.user = recovered_user
+    else:
+        st.session_state.token = None
+        st.session_state.user = None
+
 if "flash_message" in st.session_state:
     st.success(st.session_state.pop("flash_message"))
 
