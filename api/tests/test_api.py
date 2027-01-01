@@ -873,3 +873,41 @@ def test_cors_allows_only_configured_frontend_origins():
     )
     assert untrusted.status_code == 400
     assert "access-control-allow-origin" not in untrusted.headers
+
+
+def test_every_supported_life_os_module_accepts_full_crud():
+    """Exercise create/list/update/delete for all 25 workspace module keys."""
+    _, headers = new_account()
+    module_keys = [
+        "competitions", "opportunities", "projects", "applications", "learning",
+        "skills", "goals", "habits", "exercise", "nutrition", "books", "hobbies",
+        "focus", "people", "call_log", "events", "content", "socials", "ai_coach",
+        "journal", "gratitude", "medical", "weekly_review", "wins", "profile",
+    ]
+
+    for module_key in module_keys:
+        created = client.post("/modules", headers=headers, json={
+            "module_key": module_key,
+            "title": f"QA record: {module_key}",
+            "description": "Automated CRUD regression test",
+            "details": {"qa": True, "module": module_key},
+        })
+        assert created.status_code == 201, f"{module_key}: {created.text}"
+        record_id = created.json()["id"]
+
+        listed = client.get("/modules", headers=headers, params={"module_key": module_key})
+        assert listed.status_code == 200, f"{module_key}: {listed.text}"
+        assert any(item["id"] == record_id for item in listed.json()), module_key
+
+        updated = client.patch(f"/modules/{record_id}", headers=headers, json={
+            "title": f"Updated QA record: {module_key}",
+            "status": "completed",
+            "details": {"qa": True, "updated": True},
+        })
+        assert updated.status_code == 200, f"{module_key}: {updated.text}"
+        assert updated.json()["title"] == f"Updated QA record: {module_key}"
+        assert updated.json()["details"]["updated"] is True
+
+        deleted = client.delete(f"/modules/{record_id}", headers=headers)
+        assert deleted.status_code == 200, f"{module_key}: {deleted.text}"
+        assert deleted.json() == {"deleted": True}
