@@ -911,3 +911,39 @@ def test_every_supported_life_os_module_accepts_full_crud():
         deleted = client.delete(f"/modules/{record_id}", headers=headers)
         assert deleted.status_code == 200, f"{module_key}: {deleted.text}"
         assert deleted.json() == {"deleted": True}
+
+
+def test_logout_revokes_session_and_protected_routes_reject_token():
+    _, headers = new_account()
+
+    me_before_logout = client.get("/me", headers=headers)
+    assert me_before_logout.status_code == 200
+
+    logout = client.post("/auth/logout", headers=headers)
+    assert logout.status_code == 200
+    assert logout.json()["message"] == "Logged out"
+
+    me_after_logout = client.get("/me", headers=headers)
+    assert me_after_logout.status_code == 401
+
+    modules_after_logout = client.get("/modules", headers=headers)
+    assert modules_after_logout.status_code == 401
+
+
+def test_registration_normalizes_email_and_rejects_blank_name():
+    email = f"  QA-{uuid.uuid4().hex}@example.com  "
+    response = client.post("/auth/register", json={
+        "name": "  LIFE OS User  ",
+        "email": email,
+        "password": "TestPassword!234",
+    })
+    assert response.status_code == 201, response.text
+    assert response.json()["email"] == email.strip().lower()
+    assert response.json()["name"] == "LIFE OS User"
+
+    blank_name = client.post("/auth/register", json={
+        "name": "   ",
+        "email": f"blank-{uuid.uuid4().hex}@example.com",
+        "password": "TestPassword!234",
+    })
+    assert blank_name.status_code == 422
